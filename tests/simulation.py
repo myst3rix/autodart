@@ -16,7 +16,7 @@ def kamera(az, el, dist=900, f=1050):
 def proj(cam, P):
     K, R, t = cam; q = (K@(R@np.atleast_2d(P).T + t[:,None])).T
     return q[:,:2]/q[:,2:]
-def szene(cam, darts, rng, gain=1.0):
+def szene(cam, darts, rng, gain=1.0, versatz=(0,0)):
     S=2; img = np.full((H*S, W*S, 3), (95,105,110), np.uint8)
     def poly(pts, col): cv2.fillPoly(img, [np.int32(proj(cam, [(x,y,0) for x,y in pts])*S)], col, cv2.LINE_AA)
     poly([A.polar(a,225) for a in range(0,360,4)], (18,18,18))
@@ -40,6 +40,7 @@ def szene(cam, darts, rng, gain=1.0):
             q=[tip+u*112, tip+u*122+k*19, tip+u*148+k*19, tip+u*152, tip+u*148-k*19, tip+u*122-k*19]
             cv2.fillPoly(img,[np.int32(proj(cam,q)*S)], d['farbe'], cv2.LINE_AA)
     img=cv2.convertScaleAbs(cv2.resize(img,(W,H),interpolation=cv2.INTER_AREA),alpha=gain)
+    if any(versatz): img=cv2.warpAffine(img,np.float32([[1,0,versatz[0]],[0,1,versatz[1]]]),(W,H),borderMode=cv2.BORDER_REPLICATE)
     n1,n2=NOISE[rng.integers(len(NOISE))]; img=cv2.subtract(cv2.add(img,n1),n2)
     return cv2.imencode('.jpg',img,[1,85])[1].tobytes()
 def dart(rd):
@@ -48,6 +49,7 @@ def dart(rd):
     return dict(x=x,y=y,u=u,farbe=rd.choice([(40,40,220),(230,230,230),(200,90,30),(35,35,35),(40,200,240)]))
 if __name__=='__main__':
     ARG=[tuple(map(int,sys.argv[1:3]))] if len(sys.argv)>2 else [(35,0)]
+    wackeln=float(sys.argv[4]) if len(sys.argv)>4 else 0      # Kamera verrutscht je Wurf um so viele Pixel
     for az,el in ARG:
         rd=random.Random(1); rng=np.random.default_rng(1); cam=kamera(az,el)
         e=A.Erkennung(); px=0.8/W
@@ -57,9 +59,9 @@ if __name__=='__main__':
         for runde in range(20):
             ds=[]; ev=[]
             def lauf(k=5):
-                out=[]
+                out=[]; v=rd.gauss(0,wackeln),rd.gauss(0,wackeln)
                 for _ in range(k):
-                    r=e.bild(szene(cam,ds,rng,1+rd.gauss(0,.01)))
+                    r=e.bild(szene(cam,ds,rng,1+rd.gauss(0,.01),v))
                     if r: out.append(r)
                 return out
             if lauf(): falsch+=1

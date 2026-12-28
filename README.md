@@ -27,3 +27,9 @@ Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. 
 ## Erkennung testen
 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
+Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 Pixel je Wurf.
+
+## Erkennungsprotokoll
+
+Zu jedem Wurf speichert AutoDart ein Bild davor und danach in `autodart_daten_bilder` (die letzten 200 Würfe),
+dazu das Ergebnis und deine Korrekturen. Der Ordner bleibt auf dem PC und wird nicht zu GitHub hochgeladen.
