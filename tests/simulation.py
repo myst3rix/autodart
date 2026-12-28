@@ -70,3 +70,4 @@ if __name__=='__main__':
             e.ziehen_abwarten()
             ds.pop(0); falsch+=len(lauf()); ds.clear(); zieh+=lauf()==[('gezogen',)]
         print(f"az{az:4} el{el:4}: erkannt {erk}/{n} Feld richtig {ok}/{n} Fehler median {np.median(fehl):.1f}mm p90 {np.percentile(fehl,90):.1f} gezogen {zieh}/20 falsche {falsch} fuss {e.fuss.round()}")
+        if len(sys.argv)>3 and ok/n*100<float(sys.argv[3]): sys.exit(f"Nur {ok/n:.0%} der Felder richtig, mindestens {sys.argv[3]} % verlangt")
