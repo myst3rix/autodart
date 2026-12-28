@@ -32,3 +32,4 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -q -r requirements.txt
       - run: python tests/simulation.py 35 0 85
+      - run: python tests/simulation.py 35 0 85 2

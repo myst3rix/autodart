@@ -133,6 +133,7 @@ HTTP_PORT, HTTPS_PORT = 8000, 8443
 
 # ---------------------------------------------------------------- Scheibe
 # Koordinaten in Millimetern, Mittelpunkt (0,0), x nach rechts, y nach unten.
+BILDER = ORDNER / "autodart_daten_bilder"     # Vorher/Nachher je Wurf, bleibt auf dem PC
 ZAHLEN = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
 R_BULL, R_BULL25, R_T1, R_T2, R_D1, R_D2 = 6.35, 15.9, 99, 107, 162, 170
 # Draht-Kreuzungen an der Aussenkante des Doppelrings: 5|20, 13|6, 17|3, 8|11
@@ -360,7 +361,7 @@ def raster(H, w, h):
 # ---------------------------------------------------------------- Erkennung
 class Erkennung:
     """Vergleicht ruhige Bilder miteinander: Was neu im Bild steckt, ist ein Dart."""
-    SCHWELLE = 26          # Helligkeitsunterschied, ab dem ein Pixel als veraendert gilt
+    SCHWELLE = 26          # Helligkeitsunterschied, ab dem ein Pixel als veraendert gilt (gutes Licht)
     RUHIGE_BILDER = 3      # so viele ruhige Bilder, bevor ausgewertet wird
     DART_MIN, DART_MAX = 110, 7000   # Flaeche in mm2 der Scheibenebene
 
@@ -374,7 +375,11 @@ class Erkennung:
         self._leeren()
 
     def _leeren(self):
-        self.ref = self.leer = self.vorher = None
+        self.ref = self.leer = self.vorher = self.anker = None
+        self.letzte, self.wartend = [], []
+        self.kein_dart = 0
+        self.probe = None
+        self.schwelle, self.rauschen, self.licht = self.SCHWELLE, 0.0, 1.0
         self.ruhig = 0
         self.ziehen = False
         self.steckt = False
@@ -445,34 +450,77 @@ class Erkennung:
         R = np.column_stack([B[:, 0], B[:, 1], np.cross(B[:, 0], B[:, 1])])
         return (-R.T @ B[:, 2])[:2]
 
+    # -- Bild beruhigen: Wackeln ausgleichen, Empfindlichkeit ans Licht anpassen
+    def _anker_setzen(self, img):
+        """Merkpunkte der Scheibe (Drahtkreuzungen), an denen spaetere Bilder ausgerichtet werden."""
+        self.anker = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        self.merkpunkte = cv2.goodFeaturesToTrack(self.anker, 300, 0.02, max(5, 8 * self.px_mm), mask=self.roi)
+        hell = float(np.percentile(self.anker[self.roi > 0][::7], 90))
+        self.licht = min(1.0, max(0.25, hell / 190))
+
+    def _ausrichten(self, img):
+        """Schiebt das Bild deckungsgleich auf den Anker. Scheibe und Handy wackeln bei jedem
+        Treffer ein wenig; schon ein Pixel Versatz saehe sonst an allen Draehten wie ein Dart aus."""
+        if self.anker is None:
+            self._anker_setzen(img)
+            return img
+        if self.merkpunkte is None or len(self.merkpunkte) < 12:
+            return img
+        q, ok, _ = cv2.calcOpticalFlowPyrLK(self.anker, cv2.cvtColor(img, cv2.COLOR_BGR2GRAY),
+                                            self.merkpunkte, None, winSize=(21, 21), maxLevel=3)
+        ok = ok.ravel() > 0
+        if ok.sum() < 12:
+            return img
+        M, drin = cv2.estimateAffine2D(q[ok], self.merkpunkte[ok], method=cv2.RANSAC,
+                                       ransacReprojThreshold=1.0, confidence=0.995)
+        if M is None or drin.sum() < max(10, 0.35 * ok.sum()) or np.abs(M[:, :2] - np.eye(2)).max() > 0.08:
+            return img
+        h, w = self.anker.shape
+        ecken = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+        if np.abs(ecken @ M[:, :2].T + M[:, 2] - ecken).max() < 0.05:
+            return img
+        return cv2.warpAffine(img, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+    def _empfindlichkeit(self, a, b):
+        """Im Dunkeln sind Darts kontrastaermer, aber das Bild rauscht mehr: Schwelle dazwischen legen."""
+        d = cv2.absdiff(a, b).max(axis=2)[self.roi > 0][::5]
+        self.rauschen = 0.8 * self.rauschen + 0.2 * float(np.median(d)) if self.rauschen else float(np.median(d))
+        self.schwelle = float(np.clip(max(self.SCHWELLE * self.licht, 3.2 * self.rauschen), 9, 40))
+
     # -- Bildvergleich
+    @staticmethod
+    def _kanten(img):
+        """Wie stark sich ein Pixel aendert, wenn das Bild um einen Pixel verrutscht."""
+        return cv2.morphologyEx(img, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)).max(axis=2)
+
     def _diff(self, a, b):
         """Groesster Farbunterschied je Pixel, Belichtungsschwankung herausgerechnet."""
         maske = self.roi > 0
-        faktor = np.clip(np.median(b[maske][::7].astype(np.float32) + 1)
-                         / np.median(a[maske][::7].astype(np.float32) + 1), 0.7, 1.4)
+        x, y = (k[maske][::7].astype(np.float32).ravel() for k in (a, b))
+        gut = (x > 80 * self.licht) & (y > 50 * self.licht) & (x < 235) & (y < 235)
+        faktor = np.clip(np.median(y[gut] / x[gut]), 0.6, 1.6) if gut.sum() > 200 else 1.0
         d = cv2.absdiff(cv2.convertScaleAbs(a, alpha=float(faktor)), b).max(axis=2)
+        d = cv2.subtract(d, cv2.convertScaleAbs(self._kanten(a), alpha=0.12))    # Restversatz an Kanten
         d[~maske] = 0
         return d
 
-    @staticmethod
-    def _schatten_weg(d, vor, nach):
+    def _schatten_weg(self, d, vor, nach):
         """Schatten machen eine Stelle dunkler, lassen die Farbe aber gleich.
         Solche Pixel zaehlen nicht zum Dart."""
-        ys, xs = np.nonzero(d > 8)
+        ys, xs = np.nonzero(d > 0.3 * self.schwelle)
         if not len(ys):
             return d
         a = cv2.GaussianBlur(vor, (5, 5), 0)[ys, xs].astype(np.float32)
         b = cv2.GaussianBlur(nach, (5, 5), 0)[ys, xs].astype(np.float32)
         k = (a * b).sum(1) / ((a * a).sum(1) + 1)
         rest = np.abs(b - k[:, None] * a).max(1)
-        weg = (k > 0.55) & (k < 1) & (rest < 7)
+        weg = (k > 0.55) & (k < 1) & (rest < 0.27 * self.schwelle)
         d = d.copy()
         d[ys[weg], xs[weg]] = 0
         return d
 
     def _maske(self, d):
-        m = (d > self.SCHWELLE).astype(np.uint8)
+        m = (d > self.schwelle).astype(np.uint8)
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
         return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
 
@@ -498,23 +546,33 @@ class Erkennung:
                 self.status, self.text = "kalibrieren", "Handy gedreht - bitte neu ausrichten"
                 return None
             img = cv2.GaussianBlur(img, (3, 3), 0)
+            img = self._ausrichten(img)
             vorher, self.vorher = self.vorher, img
             if vorher is None:
                 return None
-            if self._flaeche(self._maske(self._diff(vorher, img))) > self.DART_MIN / 2:
+            if self.wartend:
+                return ("wurf", self.wartend.pop(0))
+            # Zum Erkennen von Bewegung grob hinsehen, damit Rauschen nicht als Bewegung zaehlt
+            grob = self._diff(cv2.blur(vorher, (7, 7)), cv2.blur(img, (7, 7)))
+            if self._flaeche(self._maske(grob)) > self.DART_MIN / 2:
                 self.ruhig = 0
+                self.letzte = []
                 self.status, self.text = "bewegung", "Bewegung ..."
                 return None
+            self._empfindlichkeit(vorher, img)
             self.ruhig += 1
+            self.letzte = [*self.letzte, img][-self.RUHIGE_BILDER:]
             if self.ruhig < self.RUHIGE_BILDER:
                 return None
-            return self._auswerten(img)
+            # Mittel aus den ruhigen Bildern: weniger Rauschen
+            return self._auswerten(np.mean(self.letzte, axis=0, dtype=np.float32).round().astype(np.uint8))
 
     def _auswerten(self, img):
         if self.ref is None:
             if self.nachsehen:
                 self.nachsehen = False
-                self._nachfuehren(img)
+                if self._nachfuehren(img):
+                    self._anker_setzen(img)
             self.ref = self.leer = img
             self.steckt = self.ziehen = False
         m_leer = self._flaeche(self._maske(self._diff(self.leer, img)))
@@ -557,18 +615,40 @@ class Erkennung:
                 self.ziehen = True
                 self.status, self.text = "ziehen", "Darts ziehen"
                 return None
-        spitze = self._spitze(roh, m)
-        if spitze is None:
+        spitzen = self._spitzen(roh, m)
+        if not spitzen:
             self.status, self.text = "gestoert", "Änderung erkannt, aber kein Dart"
+            self.kein_dart += 1
+            if self.kein_dart == 1:
+                self.probe = (self.ref, img, "kein Dart")
+            if self.kein_dart > 12:      # bleibt so: hinnehmen, sonst stoert es jeden weiteren Dart
+                self.kein_dart = 0
+                self.ref = img
+                if not self.steckt:
+                    self.leer = img
             return None
+        self.kein_dart = 0
+        wuerfe = [werten(float(x), float(y)) for x, y in self.zu_mm(spitzen)]
+        self.probe = (self.ref, img, wuerfe)
         self.ref = img
         self.steckt = True
-        x, y = self.zu_mm([spitze])[0]
-        wurf = werten(float(x), float(y))
-        self.status, self.text = "bereit", f"Erkannt: {wurf['name']}"
-        return ("wurf", wurf)
+        self.wartend = wuerfe[1:]
+        self.status, self.text = "bereit", "Erkannt: " + ", ".join(w["name"] for w in wuerfe)
+        return ("wurf", wuerfe[0])
 
-    def _spitze(self, roh, m):
+    def _spitzen(self, roh, m):
+        """Spitzen aller neuen Darts. Meist einer; bei schnellen Wuerfen auch zwei oder drei."""
+        gefunden = []
+        while len(gefunden) < 3:
+            f = self._spitze(roh, m, weiterer=bool(gefunden))
+            if f is None:
+                break
+            gefunden.append(f[0])
+            m = f[1]
+        return gefunden
+
+    def _spitze(self, roh, m, weiterer=False):
+        """Spitze des deutlichsten Darts und die Maske ohne ihn."""
         n, lab, st, _ = cv2.connectedComponentsWithStats(m)
         mind = max(6, 6 * self.px_mm ** 2)
         teile = sorted((i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= mind),
@@ -618,6 +698,17 @@ class Erkennung:
         lang = t.max() - t.min()
         if lang < 18 * self.px_mm:
             return None
+        if weiterer and (lang < 45 * self.px_mm or len(p) < self.DART_MIN * self.px_mm ** 2
+                         or abs(richtung(p0 + v * t.min(), p0 + v * t.max())) < 0.6
+                         or np.ptp(quer) > 0.6 * lang):
+            return None                         # nur ein Rest des ersten Darts
+        rest = m.copy()
+        ys, xs = np.nonzero(m)
+        ab = np.column_stack([xs, ys]) - p0
+        laengs = ab @ v
+        nah = ((np.abs(ab @ [-v[1], v[0]]) < 24 * self.px_mm)
+               & (laengs > t.min() - 40 * self.px_mm) & (laengs < t.max() + 45 * self.px_mm))
+        rest[ys[nah], xs[nah]] = 0
 
         # Welches Ende steckt? Kamerageometrie plus: der Flight ist breiter als die Spitze.
         a, b = p0 + v * t.min(), p0 + v * t.max()
@@ -644,14 +735,14 @@ class Erkennung:
             s -= 1
             q = p0 + v * s + np.outer([-4, -1, 0, 1, 4], n)
             w = cv2.remap(roh, np.float32(q[:, :1]), np.float32(q[:, 1:]), cv2.INTER_LINEAR).ravel()
-            if int(w[1:4].max()) - max(int(w[0]), int(w[4])) > 12:
+            if int(w[1:4].max()) - max(int(w[0]), int(w[4])) > 0.46 * self.schwelle:
                 luecke, letzte = 0, s
             else:
                 luecke += 1
         if letzte is not None:
             ende = min(ende, letzte)
         ende += 1.5        # Weichzeichnen und Maske vergroessern den Dart um gut einen Pixel
-        return p0 + v * ende
+        return p0 + v * ende, rest
 
 
 # ---------------------------------------------------------------- Spiel
@@ -910,11 +1001,39 @@ async def events(req):
     return r
 
 
+def merken(eintrag):
+    """Zeile im Erkennungsprotokoll; damit laesst sich spaeter nachvollziehen, was schiefging."""
+    try:
+        BILDER.mkdir(exist_ok=True)
+        with open(BILDER / "protokoll.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"zeit": dt.datetime.now().isoformat(timespec="milliseconds"), **eintrag},
+                               ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def probe_speichern(probe, H):
+    vor, nach, ergebnis = probe
+    name = dt.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    try:
+        BILDER.mkdir(exist_ok=True)
+        for teil, img in (("vor", vor), ("nach", nach)):
+            (BILDER / f"{name}_{teil}.jpg").write_bytes(cv2.imencode(".jpg", img, [1, 92])[1].tobytes())
+        for alt in sorted(BILDER.glob("*.jpg"))[:-400]:      # die letzten 200 Wuerfe reichen
+            alt.unlink()
+    except OSError:
+        return
+    merken({"bild": name, "ergebnis": ergebnis, "H": H.tolist()})
+
+
 async def api_bild(req):
     jpg = await req.read()
     letztes_bild.update(jpg=jpg, zeit=asyncio.get_running_loop().time())
     vor = (auge.status, auge.text)
     erg = await asyncio.to_thread(auge.bild, jpg)
+    probe, auge.probe = auge.probe, None
+    if probe:
+        await asyncio.to_thread(probe_speichern, probe, auge.H)
     if erg:
         if erg[0] == "wurf":
             spiel.wurf(erg[1], kamera=True)
@@ -1006,8 +1125,10 @@ async def api_aktion(req):
         d = werten(float(b["x"]), float(b["y"]))
         if typ == "wurf":
             spiel.wurf(d)
+            merken({"nachgetragen": d})
         else:
             spiel.korrektur(int(b["i"]), d)
+            merken({"korrektur": int(b["i"]), "richtig": d})
         auge.ziehen_abwarten(spiel.fertig())
     elif typ == "weiter":
         spiel.weiter()
