@@ -1,10 +1,11 @@
 """
 AutoDart - Dartscheibe mit der Handykamera auswerten, Spielstand live im Browser.
 
-Einmalig installieren:
-    py -m pip install opencv-python numpy aiohttp cryptography qrcode
 Starten:
     py autodart.py
+
+Fehlende Pakete werden beim ersten Start installiert. Ist der Ordner mit GitHub
+verbunden, holt sich das Programm neue Versionen selbst und startet dann neu.
 
 Danach oeffnet sich die Live-Seite am PC. Dort den QR-Code mit dem Handy scannen.
 Handy und PC muessen im selben WLAN sein. Alle Daten bleiben auf dem PC
@@ -18,12 +19,99 @@ import io
 import ipaddress
 import json
 import math
+import os
 import socket
 import ssl
+import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
+
+ORDNER = Path(__file__).resolve().parent
+NEUSTART, PAKETE_FEHLEN = 75, 76      # Rueckgabewerte des eigentlichen Programms
+
+
+# ---------------------------------------------------------------- Aktualisierung
+def git(*args, still=False, timeout=60):
+    """Git-Befehl im Programmordner; None, wenn er nicht klappt."""
+    env = dict(os.environ)
+    if still:                          # im Hintergrund nie ein Anmeldefenster oeffnen
+        env.update(GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    try:
+        p = subprocess.run(["git", "-C", str(ORDNER), *args], env=env, timeout=timeout,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def neue_version_da():
+    if not (ORDNER / ".git").exists() or git("fetch", "-q", "origin", "main", still=True) is None:
+        return False
+    return git("rev-list", "--count", "HEAD..origin/main") not in (None, "0")
+
+
+def aktualisieren():
+    """Neueste Version holen. False, wenn eine da ist, sie sich aber nicht einspielen laesst."""
+    if not (ORDNER / ".git").exists():
+        print("Hinweis: Ordner ist nicht mit GitHub verbunden, keine automatischen Updates.")
+        return True
+    if git("fetch", "-q", "origin", "main", timeout=120) is None:
+        print("Hinweis: GitHub nicht erreichbar, starte mit der vorhandenen Version.")
+        return True
+    if git("rev-list", "--count", "HEAD..origin/main") in (None, "0"):
+        return True
+    vorher = git("rev-parse", "HEAD")
+    if git("merge", "--ff-only", "origin/main") is None:
+        print("Hinweis: Neue Version vorhanden, aber Dateien in diesem Ordner wurden geaendert.\n"
+              "         Mit  git checkout -f -B main origin/main  wird die neue Version uebernommen.")
+        return False
+    print("Neue Version:", git("log", "-1", "--format=%s"))
+    if "requirements.txt" in (git("diff", "--name-only", vorher, "HEAD") or ""):
+        pakete()
+    return True
+
+
+def pakete():
+    print("Installiere Pakete ...")
+    return subprocess.call([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                            "opencv-python", "numpy", "aiohttp", "cryptography", "qrcode"]
+                           if not (ORDNER / "requirements.txt").exists() else
+                           [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                            "-r", str(ORDNER / "requirements.txt")]) == 0
+
+
+def waechter():
+    """Startet das eigentliche Programm und startet es nach einem Update neu."""
+    extra, installiert, updates = [], False, "--kein-update" not in sys.argv
+    if updates and not aktualisieren():
+        extra.append("--kein-update")
+    while True:
+        code = subprocess.call([sys.executable, str(Path(__file__).resolve()), "--kern",
+                                *sys.argv[1:], *extra])
+        if code == NEUSTART:
+            extra = ["--weiter"] + ([] if aktualisieren() else ["--kein-update"])
+        elif code == PAKETE_FEHLEN and not installiert:
+            installiert = True
+            if not pakete():
+                return code
+        elif code and "--weiter" in extra and "--kein-update" not in extra:
+            # Neue Version stuerzt ab: auf die naechste warten statt aufzugeben
+            print("Die neue Version ist abgestuerzt. Ich warte auf eine Korrektur (Strg+C beendet) ...")
+            while not neue_version_da():
+                time.sleep(30)
+            aktualisieren()
+        else:
+            return code
+
+
+if __name__ == "__main__" and "--kern" not in sys.argv:
+    try:
+        sys.exit(waechter())
+    except KeyboardInterrupt:
+        sys.exit(0)
 
 try:
     import cv2
@@ -36,11 +124,11 @@ try:
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
 except ImportError as e:
-    sys.exit(f"Es fehlt ein Paket ({e.name}). Bitte einmal ausfuehren:\n"
-             "  py -m pip install opencv-python numpy aiohttp cryptography qrcode")
+    print(f"Es fehlt ein Paket ({e.name}).")
+    sys.exit(PAKETE_FEHLEN)
 
-ORDNER = Path(__file__).resolve().parent
 DATEN = ORDNER / "autodart_daten.json"
+AUSRICHTUNG = ORDNER / "autodart_daten_ausrichtung.json"
 HTTP_PORT, HTTPS_PORT = 8000, 8443
 
 # ---------------------------------------------------------------- Scheibe
@@ -76,6 +164,199 @@ def werten(x, y):
             "x": round(x, 1), "y": round(y, 1)}
 
 
+# ---------------------------------------------------------------- Scheibe finden
+def abbilden(H, pts):
+    return cv2.perspectiveTransform(np.float64(pts).reshape(-1, 1, 2), np.float64(H)).reshape(-1, 2)
+
+
+# Messpunkte in mm: Feldmitten aussen/innen und Ringfelder, je Sektor
+_FELD = [[polar(i * 18 + dw, r) for r in (60, 78, 122, 142) for dw in (-4, 0, 4)] for i in range(20)]
+_RING = [[polar(i * 18 + dw, r) for r in (103, 166) for dw in (-5, 0, 5)] for i in range(20)]
+
+
+def guete(lab, H):
+    """0..1: Wie gut passen Hell/Dunkel-Wechsel und rote/gruene Ringe zur Scheibe?"""
+    def werte(pts, kanal):
+        q = np.float32(abbilden(H, np.reshape(pts, (-1, 2))))
+        w = cv2.remap(lab, q[:, :1], q[:, 1:], cv2.INTER_LINEAR, borderValue=(0, 128, 128))
+        return np.median(w.reshape(20, -1, 3)[:, :, kanal].astype(np.float32), axis=1)
+    hell, rot = werte(_FELD, 0), werte(_RING, 1)
+    # Nachbarfelder vergleichen, damit ungleiches Licht nicht stoert
+    zeichen = np.where(np.arange(20) % 2, 1, -1)
+    dh = zeichen * (hell - (np.roll(hell, 1) + np.roll(hell, -1)) / 2)
+    dr = -zeichen * (rot - (np.roll(rot, 1) + np.roll(rot, -1)) / 2)
+    return float(((dh > 18).mean() + (dr > 8).mean()) / 2)
+
+
+def verfeinern(grau, H, runden=(8, 6, 5, 4, 3, 3, 2, 2)):
+    """Zieht die Abbildung auf die echten Ring- und Feldkanten.
+    Rueckgabe: (Abbildung, Anteil der Kanten, die danach genau sitzen) oder None."""
+    S, M = 2.0, 400                       # entzerrtes Bild: 2 Pixel je mm
+    T = np.array([[S, 0, M], [0, S, M], [0, 0, 1.0]])
+    ringe = [(a, r_) for r_ in (R_T1, R_T2, R_D1, R_D2) for a in np.arange(0, 360, 3) if (a + 9) % 18 > 3]
+    draht = [(i * 18 + 9, r_) for i in range(20) for r_ in (*range(35, 96, 6), *range(112, 160, 6))]
+    modell = np.array([polar(a, r_) for a, r_ in ringe + draht])
+    w = np.radians([a for a, _ in ringe + draht])
+    radial = np.column_stack([np.sin(w), -np.cos(w)])
+    tangential = np.column_stack([np.cos(w), np.sin(w)])
+    normal = np.where(np.arange(len(modell))[:, None] < len(ringe), radial, tangential)
+    # Eine kleine Aenderung der Abbildung verschiebt jeden Punkt linear in 8 Werten (Einheit 100 mm)
+    x, y = modell[:, 0] / 100, modell[:, 1] / 100
+    nx, ny = normal[:, 0], normal[:, 1]
+    J = np.column_stack([nx * x, nx * y, nx, ny * x, ny * y, ny,
+                         -(nx * x + ny * y) * x, -(nx * x + ny * y) * y]) * 100
+    E100 = np.diag([100.0, 100.0, 1.0])
+    passung = 0.0
+    for suche in runden:
+        flach = cv2.warpPerspective(grau, H @ np.linalg.inv(T), (2 * M, 2 * M),
+                                    flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        flach = cv2.GaussianBlur(flach, (0, 0), 1.6)
+        t = np.arange(-suche - 1, suche + 1.01, 0.5)
+        q = np.float32((modell[:, None] + normal[:, None] * t[None, :, None]) * S + M)
+        prof = cv2.remap(flach, q[..., 0], q[..., 1], cv2.INTER_LINEAR).astype(np.float32)
+        kante = np.abs(prof[:, 4:] - prof[:, :-4]).max(axis=2)
+        mitte = t[2:-2]
+        k = (kante * np.exp(-(mitte / (1.2 * suche)) ** 2)).argmax(axis=1)
+        ist = kante[np.arange(len(kante)), k]
+        gut = ist > 10
+        if gut.sum() < 60:
+            return None
+        weg = mitte[k]
+        passung = float((gut & (np.abs(weg) < 0.8)).mean())
+        gew = gut.astype(float)
+        z = np.zeros(8)
+        for _ in range(6):             # Ausreisser (Darts, Zahlen, Spiegelungen) herunterstufen
+            JW = J * gew[:, None]
+            z = np.linalg.solve(JW.T @ J + np.eye(8) * 1e-2, JW.T @ weg)
+            f = np.abs(J @ z - weg)
+            gew = gut / (1 + (f / max(0.4, suche / 6)) ** 2)
+        D = np.array([[1 + z[0], z[1], z[2]], [z[3], 1 + z[4], z[5]], [z[6], z[7], 1]])
+        H = H @ E100 @ D @ np.linalg.inv(E100)
+        H = H / H[2, 2]
+        if not np.isfinite(H).all():
+            return None
+    return H, passung
+
+
+def scheibe_finden(img, drehung=0, oben=(0, -1)):
+    """Sucht die Scheibe im Bild. Rueckgabe: (Abbildung mm -> Pixel, Guete) oder None.
+
+    Ringkanten sind Ellipsen, das Bull ist das wahre Zentrum. Beides zusammen legt die
+    Perspektive bis auf die Drehung fest; die kommt aus dem Hell/Dunkel-Wechsel."""
+    faktor = min(1.0, 960 / max(img.shape[:2]))
+    klein = cv2.resize(img, None, fx=faktor, fy=faktor, interpolation=cv2.INTER_AREA)
+    klein = cv2.GaussianBlur(klein, (3, 3), 0)
+    lab, hsv = cv2.cvtColor(klein, cv2.COLOR_BGR2LAB), cv2.cvtColor(klein, cv2.COLOR_BGR2HSV)
+    h, w = klein.shape[:2]
+    ansaetze = []
+    for smin in (60, 100, 140):
+        f, sat, v = cv2.split(hsv)
+        rot = ((f < 13) | (f > 163)) & (sat > smin) & (v > 45)
+        gruen = (f > 35) & (f < 100) & (sat > smin * 0.75) & (v > 25)
+        for maske in (rot | gruen, rot, gruen):
+            maske = maske.astype(np.uint8)
+            bulls = []
+            n, _, st, mit = cv2.connectedComponentsWithStats(maske)
+            for i in range(1, n):
+                b, hh, a = st[i, 2], st[i, 3], st[i, 4]
+                if 8 < a and max(b, hh) < 0.12 * max(w, h) and max(b, hh) < 3.5 * min(b, hh) and a > 0.4 * b * hh:
+                    bulls.append((mit[i], a))
+            for k in (3, 7, 13):
+                zu = cv2.morphologyEx(maske, cv2.MORPH_CLOSE,
+                                      cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+                for c in cv2.findContours(zu, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0]:
+                    if len(c) < 90:
+                        continue
+                    huelle = cv2.convexHull(c)
+                    fl = cv2.contourArea(huelle)
+                    if fl < 0.004 * w * h:
+                        continue
+                    for kurve in (c, huelle):
+                        if len(kurve) < 8:
+                            continue
+                        (cx, cy), (d1, d2), wi = e = cv2.fitEllipseDirect(kurve)
+                        if not (d1 > 30 and d2 > 30 and max(d1, d2) < 3.2 * min(d1, d2)):
+                            continue
+                        # deckt sich die Kontur mit der Ellipse?
+                        a = math.radians(wi)
+                        A = np.array([[math.cos(a) * d1 / 2, -math.sin(a) * d2 / 2, cx],
+                                      [math.sin(a) * d1 / 2, math.cos(a) * d2 / 2, cy], [0, 0, 1]])
+                        pts = np.column_stack([kurve.reshape(-1, 2), np.ones(len(kurve))])
+                        rad = np.hypot(*(np.linalg.inv(A) @ pts.T)[:2])
+                        fehler = np.median(np.abs(rad - 1))
+                        if fehler < 0.06:
+                            ansaetze.append((fehler, -fl, A, bulls))
+    # fast gleiche Ellipsen nur einmal ansehen
+    ansaetze.sort(key=lambda a: a[0] - 0.02 * math.sqrt(-a[1] / (w * h)))
+    einmal = []
+    for a in ansaetze:
+        if all(np.abs(a[2][:2] - b[2][:2]).max() > 0.02 * math.sqrt(-a[1]) for b in einmal):
+            einmal.append(a)
+    beste = []
+    for _, _, A, bulls in einmal[:24]:
+        Ainv = np.linalg.inv(A)
+        mitten = [(0.0, 0.0)]
+        for m, _ in bulls:
+            q = Ainv @ [m[0], m[1], 1]
+            if math.hypot(q[0], q[1]) < 0.35:
+                mitten.append((q[0], q[1]))
+        mitten = sorted(mitten, key=lambda q: math.hypot(*q))[:6]
+        for px, py in mitten:
+            d, phi = math.hypot(px, py), math.atan2(py, px)
+            c, si = math.cos(phi), math.sin(phi)
+            R = np.array([[c, -si, 0], [si, c, 0], [0, 0, 1]])
+            B = np.array([[1, 0, d], [0, math.sqrt(1 - d * d), 0], [d, 0, 1]])
+            P = A @ R @ B @ R.T
+            for radius in (R_D2, R_D1, R_T2, R_T1):
+                dieser = (0, None)
+                for grad in range(0, 36, 3):
+                    g = math.radians(grad)
+                    D = np.array([[math.cos(g), -math.sin(g), 0], [math.sin(g), math.cos(g), 0], [0, 0, radius]])
+                    H = P @ D
+                    H = H / H[2, 2]
+                    u = guete(lab, H)
+                    if u > dieser[0]:
+                        dieser = (u, H)
+                if dieser[0] > 0.55:
+                    beste.append(dieser)
+    # die besten Kandidaten einpassen und den nehmen, dessen Kanten am genauesten sitzen
+    beste.sort(key=lambda b: -b[0])
+    sieger = None
+    for u, H in beste[:14]:
+        f = verfeinern(klein, H)
+        if f and guete(lab, f[0]) >= 0.75 and (sieger is None or f[1] > sieger[1]):
+            sieger = f
+            if f[1] > 0.85:
+                break
+    if sieger is None:
+        return None
+    f = verfeinern(cv2.GaussianBlur(img, (3, 3), 0),
+                   np.diag([1 / faktor, 1 / faktor, 1]) @ sieger[0], (3, 2, 2))
+    if f is None or f[1] < 0.5:
+        return None
+    H = f[0]
+    g = guete(cv2.cvtColor(cv2.GaussianBlur(img, (3, 3), 0), cv2.COLOR_BGR2LAB), H)
+    if g < 0.8:
+        return None
+    # Aus dem Muster allein sind zehn Drehungen moeglich: die 20 zeigt nach oben
+    def richtung_20(k):
+        a, b = abbilden(H, [(0, 0), polar(36 * k, R_D2)])
+        return (b - a) @ oben / np.linalg.norm(b - a)
+    k = max(range(10), key=richtung_20) + drehung
+    g36 = math.radians(36 * k)
+    D = np.array([[math.cos(g36), -math.sin(g36), 0], [math.sin(g36), math.cos(g36), 0], [0, 0, 1]])
+    return H @ D, f[1]
+
+
+def raster(H, w, h):
+    """Linien und Zahlen der Scheibe in Bildkoordinaten (0..1) fuer die Kontrolle am Handy."""
+    linien = [[polar(a, r) for a in range(0, 361, 6)] for r in (R_BULL25, R_T1, R_T2, R_D1, R_D2)]
+    linien += [[polar(i * 18 + 9, R_BULL25), polar(i * 18 + 9, R_D2)] for i in range(20)]
+    zahlen = abbilden(H, [polar(i * 18, 190) for i in range(20)]) / [w, h]
+    return {"linien": [(abbilden(H, l) / [w, h]).round(4).tolist() for l in linien],
+            "zahlen": [[z, *p] for z, p in zip(ZAHLEN, zahlen.round(4).tolist())]}
+
+
 # ---------------------------------------------------------------- Erkennung
 class Erkennung:
     """Vergleicht ruhige Bilder miteinander: Was neu im Bild steckt, ist ein Dart."""
@@ -84,7 +365,9 @@ class Erkennung:
     DART_MIN, DART_MAX = 110, 7000   # Flaeche in mm2 der Scheibenebene
 
     def __init__(self):
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.nachsehen = False
+        self.gestoert = 0
         self.H = None
         self.groesse = None
         self.status, self.text = "kalibrieren", "Scheibe noch nicht ausgerichtet"
@@ -117,6 +400,21 @@ class Erkennung:
             self.fuss = self._kamera_fusspunkt(w, h)
             self._leeren()
             self.status, self.text = "bereit", "Ausgerichtet - Scheibe wird eingelesen"
+            AUSRICHTUNG.write_text(json.dumps([punkte, w, h]), "utf-8")
+
+    def _nachfuehren(self, img):
+        """Kamera verrutscht? Scheibe neu suchen, die 20 bleibt in ihrer bisherigen Richtung."""
+        a, b = self.zu_bild([(0, 0), polar(0, R_D2)])
+        f = scheibe_finden(img, oben=(b - a) / np.linalg.norm(b - a))
+        if f is None:
+            return False
+        w, h = self.groesse
+        neu = abbilden(f[0], [polar(a, R_D2) for a in KALIB_WINKEL])
+        try:
+            self.kalibrieren((neu / [w, h]).tolist(), w, h)
+        except ValueError:
+            return False
+        return True
 
     def zu_bild(self, pts):
         return cv2.perspectiveTransform(np.float32(pts).reshape(-1, 1, 2), self.H).reshape(-1, 2)
@@ -146,14 +444,6 @@ class Erkennung:
             B = -B
         R = np.column_stack([B[:, 0], B[:, 1], np.cross(B[:, 0], B[:, 1])])
         return (-R.T @ B[:, 2])[:2]
-
-    def raster(self):
-        """Linien der Scheibe in Bildkoordinaten (0..1) fuer die Kontrolle am Handy."""
-        w, h = self.groesse
-        linien = [[polar(a, r) for a in range(0, 361, 6)]
-                  for r in (R_BULL25, R_T1, R_T2, R_D1, R_D2)]
-        linien += [[polar(i * 18 + 9, R_BULL25), polar(i * 18 + 9, R_D2)] for i in range(20)]
-        return [(self.zu_bild(l) / [w, h]).round(4).tolist() for l in linien]
 
     # -- Bildvergleich
     def _diff(self, a, b):
@@ -192,6 +482,7 @@ class Erkennung:
     def neu_einlesen(self):
         with self.lock:
             self._leeren()
+            self.nachsehen = True
 
     def ziehen_abwarten(self, an=True):
         with self.lock:
@@ -221,6 +512,9 @@ class Erkennung:
 
     def _auswerten(self, img):
         if self.ref is None:
+            if self.nachsehen:
+                self.nachsehen = False
+                self._nachfuehren(img)
             self.ref = self.leer = img
             self.steckt = self.ziehen = False
         m_leer = self._flaeche(self._maske(self._diff(self.leer, img)))
@@ -244,9 +538,16 @@ class Erkennung:
                     self.leer = img
             return None
         if flaeche > self.DART_MAX:
+            self.gestoert += 1
             self.status = "gestoert"
-            self.text = "Bild stark verändert. Kamera verrutscht? Dann neu ausrichten"
+            if self.steckt:
+                self.text = "Kamera verrutscht? Darts ziehen, dann „Scheibe ist leer“ drücken"
+            else:
+                self.text = "Bild stark verändert, suche die Scheibe neu ..."
+                if self.gestoert % 6 == 3 and self._nachfuehren(img):
+                    self.text = "Kamera hat sich bewegt, automatisch neu ausgerichtet"
             return None
+        self.gestoert = 0
         if self.steckt:
             # Sieht die geaenderte Stelle wieder aus wie die leere Scheibe? Dann wurde gezogen.
             w = m > 0
@@ -529,6 +830,7 @@ auge = Erkennung()
 letztes_bild = {"jpg": None, "zeit": 0.0}
 zuhoerer = set()
 LAN_IP = "127.0.0.1"
+VERSION = ""
 
 
 def eigene_ip():
@@ -545,7 +847,7 @@ def eigene_ip():
 def stand():
     alter = asyncio.get_running_loop().time() - letztes_bild["zeit"]
     an = letztes_bild["jpg"] is not None and alter < 4
-    return {**spiel.stand(), "kamera": {
+    return {**spiel.stand(), "version": VERSION, "kamera": {
         "an": an, "status": auge.status if an else "aus",
         "text": auge.text if an else "Kamera nicht verbunden",
         "adresse": f"https://{LAN_IP}:{HTTPS_PORT}/kamera"}}
@@ -557,6 +859,20 @@ def melden():
         if q.full():
             q.get_nowait()
         q.put_nowait(s)
+
+
+def mitten_drin():
+    """Stecken Darts oder bewegt sich gerade etwas? Dann kein Neustart."""
+    return stand()["kamera"]["an"] and (auge.steckt or auge.ziehen or auge.status == "bewegung")
+
+
+async def auf_updates_achten(ende):
+    while not await asyncio.to_thread(neue_version_da):
+        await asyncio.sleep(30)
+    print("Neue Version gefunden, starte neu, sobald keine Darts stecken ...")
+    while mitten_drin():
+        await asyncio.sleep(1)
+    ende.set()
 
 
 async def takt(app):
@@ -616,6 +932,42 @@ async def api_bild(req):
         "darts": [d["name"] for d in s["offen"]["darts"]] if s["offen"] else []})
 
 
+def suchen(jpg, drehung, punkte):
+    img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return {"gefunden": False}
+    h, w = img.shape[:2]
+    if punkte:                         # von Hand gesetzt: nur noch auf die Kanten ziehen
+        mm = np.float32([polar(a, R_D2) for a in KALIB_WINKEL])
+        H = cv2.getPerspectiveTransform(mm, np.float32(punkte) * np.float32([w, h]))
+        f = verfeinern(cv2.GaussianBlur(img, (3, 3), 0), H, (4, 3, 2, 2))
+        if f is None or f[1] < 0.5:
+            return {"gefunden": False}
+    else:
+        f = scheibe_finden(img, drehung)
+        if f is None:
+            return {"gefunden": False}
+    H = f[0]
+    rand = abbilden(H, [polar(a, R_D2) for a in range(0, 360, 10)]) / [w, h]
+    return {"gefunden": True, "raster": raster(H, w, h),
+            "punkte": (abbilden(H, [polar(a, R_D2) for a in KALIB_WINKEL]) / [w, h]).tolist(),
+            "ganz": bool((rand > 0.01).all() and (rand < 0.99).all()),
+            "groesse": float(np.ptp(rand * [w, h], axis=0).max() / min(w, h))}
+
+
+async def api_erkennen(req):
+    """Sucht die Scheibe im geschickten Bild, ohne etwas zu veraendern."""
+    jpg = await req.read()
+    letztes_bild.update(jpg=jpg, zeit=asyncio.get_running_loop().time())
+    try:
+        drehung = int(req.query.get("drehung", 0))
+        p = [float(x) for x in req.query["punkte"].split(",")] if "punkte" in req.query else None
+        punkte = [p[i:i + 2] for i in range(0, 8, 2)] if p else None
+        return web.json_response(await asyncio.to_thread(suchen, jpg, drehung, punkte))
+    except (ValueError, cv2.error, np.linalg.LinAlgError):
+        return web.json_response({"gefunden": False})
+
+
 async def api_kalibrieren(req):
     b = await req.json()
     try:
@@ -626,7 +978,7 @@ async def api_kalibrieren(req):
     except (KeyError, TypeError, ValueError, cv2.error) as e:
         return web.json_response({"fehler": str(e)}, status=400)
     melden()
-    return web.json_response({"raster": auge.raster()})
+    return web.json_response({"raster": raster(auge.H, *auge.groesse)})
 
 
 async def api_leer(req):
@@ -825,7 +1177,7 @@ function zeigen(){
  $('verlauf').replaceChildren(...s.verlauf.map(z=>{const r=el('tr');r.append(el('td',s.spieler[z.spieler].name),el('td',z.darts.map(x=>x.name).join('  ')||'–'),el('td',z.bust?'Bust':z.punkte,'r zahl'),el('td',z.rest,'r zahl'));return r}));
  const k=s.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse;
  $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
-const q=new EventSource('/events');q.onmessage=e=>{S=JSON.parse(e.data);zeigen()};
+const q=new EventSource('/events');q.onmessage=e=>{const n=JSON.parse(e.data);if(S&&S.version!=n.version)return location.reload();S=n;zeigen()};
 q.onerror=()=>{$('kstat').textContent='Verbindung zum Programm getrennt';$('kstat').className=''};
 setInterval(()=>{if(S&&S.kamera.an)$('cam').src='/bild.jpg?'+Date.now()},500);
 </script></body></html>"""
@@ -836,65 +1188,109 @@ body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;
 #buehne{position:relative;line-height:0}canvas#c{max-width:100%;max-height:62dvh;border-radius:8px;background:#000;touch-action:none}
 #lupe{position:absolute;top:8px;width:120px;height:120px;border-radius:50%;border:3px solid var(--creme);pointer-events:none}
 #text{font-size:18px;min-height:52px;margin:0;max-width:34em}#stand{font-size:30px;margin:0}
+#zoomzeile{display:flex;gap:12px;align-items:center;width:min(100%,420px)}#zoomzeile input{flex:1;padding:0;accent-color:var(--creme)}#zoomzeile output{width:3.2em;text-align:right}
 .k{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}video{position:absolute;width:1px;height:1px;opacity:0}[hidden]{display:none!important}
 </style></head><body>
 <video id="v" playsinline muted autoplay></video>
-<p id="text" role="status">Handy fest aufstellen, seitlich versetzt zur Scheibe (etwa 30 bis 45 Grad), sodass die ganze Scheibe im Bild ist.</p>
+<p id="text" role="status">Handy fest aufstellen, seitlich versetzt zur Scheibe (etwa 30 bis 45 Grad), sodass die ganze Scheibe im Bild ist. Sie wird dann automatisch erkannt.</p>
 <div id="buehne" hidden><canvas id="c"></canvas><canvas id="lupe" width="240" height="240" hidden></canvas></div>
+<label id="zoomzeile" hidden>Zoom<input id="zoom" type="range" min="1" max="5" step="0.05" value="1"><output id="zw">1,0×</output></label>
 <p id="stand" class="zahl"></p>
-<div class="k"><button class="haupt" id="an">Kamera starten</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
-<button id="kal" hidden>Neu ausrichten</button><button id="leer" hidden>Scheibe ist leer</button></div>
+<div class="k"><button class="haupt" id="an">Kamera starten</button><button class="haupt" id="passt" hidden>Raster passt</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
+<button id="dreh" hidden>Zahlen weiterdrehen</button><button id="hand" hidden>Von Hand setzen</button><button id="kal" hidden>Neu ausrichten</button><button id="leer" hidden>Scheibe ist leer</button></div>
 <script>
 const $=i=>document.getElementById(i),v=$('v'),c=$('c'),g=c.getContext('2d'),NAMEN=['20 und 5','6 und 13','3 und 17','11 und 8'],
 ORT=['oben','rechts','unten','links'];
 let modus='aus',pts=[],akt=null,raster=null,rasterBis=0,standbild=null,roh=document.createElement('canvas');
+let zoom=1,dig=1,hw=1,cx=.5,cy=.5,spur=null,kann=null,fund=null,stand=0,drehung=0;
 const api=(p,b,t)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':t||'application/json'},body:t?b:JSON.stringify(b)});
+const warte=ms=>new Promise(r=>setTimeout(r,ms)),klemm=(x,a,b)=>Math.min(b,Math.max(a,x));
+const jpeg=()=>new Promise(r=>{ausschnitt(roh.getContext('2d'),roh.width,roh.height);roh.toBlob(r,'image/jpeg',.85)});
+const zeige=(...ids)=>['passt','ok','dreh','hand','kal','leer','zoomzeile'].forEach(i=>$(i).hidden=!ids.includes(i));
 $('an').onclick=async()=>{
  if(!navigator.mediaDevices){$('text').textContent='Die Kamera geht nur über die https-Adresse aus dem QR-Code.';return}
  try{v.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});await v.play()}
  catch(e){$('text').textContent=e.name=='NotAllowedError'?'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben und die Seite neu laden.':'Kamera ließ sich nicht starten: '+e.message;return}
- $('an').hidden=true;$('buehne').hidden=false;wach();masse();malen();ausrichten();senden()};
+ spur=v.srcObject.getVideoTracks()[0];const k=spur.getCapabilities?spur.getCapabilities():{};
+ if(k.zoom&&k.zoom.max>1)kann=k.zoom;
+ $('an').hidden=true;$('buehne').hidden=false;wach();setzeZoom(1);malen();suchen();schleife()};
 async function wach(){try{await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&modus!='aus')wach()});
+/* Zoom: erst die Reserve des Kamerabilds nutzen, dann den Zoom der Kamera, zuletzt vergroessern */
+let zoomt=false;
+function veraltet(){stand++;fund=null;$('passt').disabled=true}
+function setzeZoom(z){zoom=klemm(z,1,+$('zoom').max);
+ const reserve=Math.max(1,Math.max(v.videoWidth,v.videoHeight)/1280),d=Math.min(zoom,reserve);
+ hw=kann?klemm(zoom/d,1,kann.max):1;dig=zoom/hw;mitte(cx,cy);
+ $('zoom').value=zoom;$('zw').textContent=zoom.toFixed(1).replace('.',',')+'×';veraltet();hwZoom()}
+async function hwZoom(){if(!kann||zoomt)return;zoomt=true;let z;
+ do{z=hw;try{await spur.applyConstraints({advanced:[{zoom:Math.max(z,kann.min)}]})}catch(e){kann=null;setzeZoom(zoom);break}}while(z!=hw);
+ zoomt=false;veraltet()}
+function mitte(x,y){const h=.5/dig;cx=klemm(x,h,1-h);cy=klemm(y,h,1-h)}
+$('zoom').oninput=e=>setzeZoom(+e.target.value);
+function ausschnitt(k,w,h){const b=v.videoWidth/dig,t=v.videoHeight/dig;k.imageSmoothingQuality='high';k.drawImage(v,cx*v.videoWidth-b/2,cy*v.videoHeight-t/2,b,t,0,0,w,h)}
 function masse(){const f=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*f),h=Math.round(v.videoHeight*f);
- if(w&&(roh.width!=w||roh.height!=h)){roh.width=c.width=w;roh.height=c.height=h;return true}}
-function ausrichten(){modus='kal';pts=[];akt=null;raster=null;standbild=document.createElement('canvas');
- standbild.width=roh.width;standbild.height=roh.height;standbild.getContext('2d').drawImage(v,0,0,roh.width,roh.height);
- $('kal').hidden=$('leer').hidden=false;$('leer').hidden=true;$('kal').textContent='Neues Standbild';$('ok').hidden=false;$('ok').disabled=true;$('stand').textContent='';frage()}
-function frage(){const i=pts.length;$('text').textContent=`Punkt ${i+1} von 4 (${ORT[i]}): Außenkante des Doppelrings antippen, genau am Draht zwischen ${NAMEN[i]}.`}
-$('kal').onclick=ausrichten;
+ if(w&&(roh.width!=w||roh.height!=h)){roh.width=c.width=w;roh.height=c.height=h;veraltet()}}
+/* Automatisch ausrichten */
+function suchen(){modus='suche';fund=raster=akt=null;start=null;$('lupe').hidden=true;stand++;$('stand').textContent='';zeige('passt','hand','zoomzeile');$('passt').disabled=true;$('text').textContent='Suche die Scheibe ...'}
+$('kal').onclick=suchen;
+$('dreh').onclick=()=>{drehung=(drehung+1)%10;stand++;$('text').textContent='Zahlen werden gedreht ...'};
 $('leer').onclick=()=>api('leer',{});
+async function erkenne(extra=''){return(await api('erkennen?drehung='+drehung+extra,await jpeg(),'image/jpeg')).json()}
+async function sucheEinmal(){const n=stand,j=await erkenne();if(n!=stand||modus!='suche')return;
+ fund=j.gefunden?j:null;$('passt').disabled=!fund||!fund.ganz;$('dreh').hidden=!fund;
+ $('text').textContent=!fund?'Suche die Scheibe ... Näher heranzoomen oder für mehr Licht sorgen hilft.'
+  :!fund.ganz?'Scheibe erkannt, aber nicht ganz im Bild.'
+  :fund.groesse<.55?'Scheibe erkannt. Zoome noch näher heran, dann wird es genauer.'
+  :'Scheibe erkannt. Handy fest hinstellen und prüfen: Raster auf den Drähten, Zahlen richtig?'}
+$('passt').onclick=async()=>{let f=fund;if(!f)return;modus='fest';zeige();$('text').textContent='Handy nicht berühren, Ausrichtung wird fixiert ...';
+ await warte(900);
+ for(let i=0;i<3;i++){try{const j=await erkenne();if(j.gefunden&&j.ganz){f=j;break}}catch(e){}}
+ if(!await fixieren(f.punkte))suchen()};
+async function fixieren(p){let r,j;try{r=await api('kalibrieren',{punkte:p,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
+ if(!r.ok){$('text').textContent=j.fehler;await warte(2500);return false}
+ raster=j.raster;rasterBis=Date.now()+8000;modus='lauf';zeige('leer','kal');return true}
+/* Von Hand ausrichten, falls die Automatik nichts findet */
+$('hand').onclick=()=>{modus='kal';pts=[];akt=null;raster=fund=null;standbild=document.createElement('canvas');
+ standbild.width=roh.width;standbild.height=roh.height;ausschnitt(standbild.getContext('2d'),roh.width,roh.height);
+ zeige('ok','kal');$('ok').disabled=true;frage()};
+function frage(){const i=pts.length;$('text').textContent=`Punkt ${i+1} von 4 (${ORT[i]}): Außenkante des Doppelrings antippen, genau am Draht zwischen ${NAMEN[i]}.`}
 const pos=e=>{const r=c.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
-let start=null;
-c.onpointerdown=e=>{if(modus!='kal')return;c.setPointerCapture(e.pointerId);const p=pos(e);
+let start=null;const finger=new Map();let griff=null;
+function greifen(){const f=[...finger.values()];griff=f.length?{x:f.reduce((a,p)=>a+p[0],0)/f.length,y:f.reduce((a,p)=>a+p[1],0)/f.length,d:f[1]?Math.hypot((f[0][0]-f[1][0])*c.width,(f[0][1]-f[1][1])*c.height):0,cx,cy,zoom}:null}
+c.onpointerdown=e=>{if(modus=='suche'){c.setPointerCapture(e.pointerId);finger.set(e.pointerId,pos(e));greifen();return}if(modus!='kal')return;c.setPointerCapture(e.pointerId);const p=pos(e);
  // weit weg: Punkt springt hin; nah dran: feines Nachziehen
  if(!akt||Math.hypot((p[0]-akt[0])*c.width,(p[1]-akt[1])*c.height)>c.width*.12)akt=p;
  start={p,a:akt};$('ok').disabled=false;$('lupe').hidden=false};
-c.onpointermove=e=>{if(!start)return;const p=pos(e);akt=[0,1].map(k=>Math.min(1,Math.max(0,start.a[k]+(p[k]-start.p[k])*.5)))};
-c.onpointerup=c.onpointercancel=()=>{start=null};
+c.onpointermove=e=>{if(modus=='suche'&&finger.has(e.pointerId)){finger.set(e.pointerId,pos(e));const f=[...finger.values()];
+  if(f[1]&&griff.d>10)setzeZoom(griff.zoom*Math.hypot((f[0][0]-f[1][0])*c.width,(f[0][1]-f[1][1])*c.height)/griff.d);
+  const x=f.reduce((a,p)=>a+p[0],0)/f.length,y=f.reduce((a,p)=>a+p[1],0)/f.length;
+  if(dig>1){mitte(griff.cx-(x-griff.x)/dig,griff.cy-(y-griff.y)/dig);veraltet()}return}
+ if(!start)return;const p=pos(e);akt=[0,1].map(k=>Math.min(1,Math.max(0,start.a[k]+(p[k]-start.p[k])*.5)))};
+c.onpointerup=c.onpointercancel=e=>{start=null;finger.delete(e.pointerId);greifen()};
 $('ok').onclick=async()=>{pts.push(akt);akt=null;$('ok').disabled=true;$('lupe').hidden=true;
  if(pts.length<4)return frage();
- let r,j;try{r=await api('kalibrieren',{punkte:pts,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
- if(!r.ok){ausrichten();$('text').textContent=j.fehler+' '+$('text').textContent;return}
- raster=j.raster;rasterBis=Date.now()+15000;modus='lauf';$('ok').hidden=true;$('leer').hidden=false;$('kal').textContent='Neu ausrichten'};
+ modus='fest';zeige();let p=pts;$('text').textContent='Wird fixiert ...';
+ try{const b=await new Promise(r=>standbild.toBlob(r,'image/jpeg',.9)),j=await(await api('erkennen?punkte='+pts.flat().map(x=>x.toFixed(5)).join(','),b,'image/jpeg')).json();if(j.gefunden)p=j.punkte}catch(e){}
+ if(!await fixieren(p))$('hand').onclick()};
 function kreuz(p,f){const x=p[0]*c.width,y=p[1]*c.height;g.strokeStyle=f;g.lineWidth=2;g.beginPath();g.moveTo(x-16,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+16,y);g.moveTo(x,y-16);g.lineTo(x,y-3);g.moveTo(x,y+3);g.lineTo(x,y+16);g.stroke()}
 function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
- if(modus!='kal')masse();
- g.drawImage(modus=='kal'?standbild:v,0,0,c.width,c.height);
+ if(modus!='kal'&&modus!='fest')masse();
+ if(modus=='kal')g.drawImage(standbild,0,0,c.width,c.height);else ausschnitt(g,c.width,c.height);
  if(modus=='kal'){pts.forEach(p=>kreuz(p,'#4be08c'));if(akt){kreuz(akt,'#ffe23d');
   const l=$('lupe').getContext('2d'),s=c.width/16;l.fillStyle='#000';l.fillRect(0,0,240,240);
   l.drawImage(standbild,akt[0]*c.width-s/2,akt[1]*c.height-s/2,s,s,0,0,240,240);
   l.strokeStyle='#ffe23d';l.lineWidth=2;l.beginPath();l.moveTo(120,60);l.lineTo(120,180);l.moveTo(60,120);l.lineTo(180,120);l.stroke();
   $('lupe').style.left=akt[0]>.5?'8px':'auto';$('lupe').style.right=akt[0]>.5?'auto':'8px'}}
- else if(raster&&Date.now()<rasterBis){g.strokeStyle='#4be08c';g.lineWidth=1.5;for(const l of raster){g.beginPath();l.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*c.width,p[1]*c.height));g.stroke()}}}
-async function senden(){
- if(modus=='lauf'&&!document.hidden){try{
-  roh.getContext('2d').drawImage(v,0,0,roh.width,roh.height);
-  const b=await new Promise(r=>roh.toBlob(r,'image/jpeg',.85)),j=await(await api('bild',b,'image/jpeg')).json();
-  if(modus=='lauf'){$('text').textContent=Date.now()<rasterBis?'Liegt das grüne Raster genau auf den Drähten? Wenn nicht: neu ausrichten.':j.text;
-  $('stand').textContent=`${j.name}: ${j.rest}   ${j.darts.join('  ')}`}
- }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await new Promise(r=>setTimeout(r,1000))}}
- setTimeout(senden,130)}
+ else if(modus!='kal'){const q=fund?fund.raster:raster&&Date.now()<rasterBis?raster:null;if(q){g.strokeStyle='#4be08c';g.lineWidth=1.5;
+  for(const l of q.linien){g.beginPath();l.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*c.width,p[1]*c.height));g.stroke()}
+  g.font='bold 22px sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.strokeStyle='#000';g.fillStyle='#ffe23d';
+  for(const[z,x,y]of q.zahlen){g.strokeText(z,x*c.width,y*c.height);g.fillText(z,x*c.width,y*c.height)}}}}
+async function schleife(){for(;;){await warte(130);if(document.hidden||!roh.width||!v.videoWidth)continue;
+ try{if(modus=='suche')await sucheEinmal();
+ else if(modus=='lauf'){const j=await(await api('bild',await jpeg(),'image/jpeg')).json();
+  if(modus=='lauf'){$('text').textContent=j.text;$('stand').textContent=`${j.name}: ${j.rest}   ${j.darts.join('  ')}`}}
+ }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await warte(1000)}}}
 </script></body></html>"""
 
 
@@ -911,14 +1307,20 @@ def app_bauen():
         web.get("/", seite(LIVE)), web.get("/kamera", seite(KAMERA)), web.get("/events", events),
         web.get("/bild.jpg", bild_jpg), web.get("/qr.svg", qr_svg), web.get("/export.csv", export_csv),
         web.post("/api/bild", api_bild), web.post("/api/kalibrieren", api_kalibrieren),
-        web.post("/api/leer", api_leer), web.post("/api/spiel", api_spiel),
+        web.post("/api/leer", api_leer), web.post("/api/erkennen", api_erkennen), web.post("/api/spiel", api_spiel),
         web.post("/api/aktion", api_aktion)])
     return app
 
 
 async def haupt():
-    global LAN_IP
+    global LAN_IP, VERSION
     LAN_IP = eigene_ip()
+    VERSION = git("rev-parse", "--short", "HEAD") or "lokal"
+    if "--weiter" in sys.argv and AUSRICHTUNG.exists():
+        try:                           # nach einem Update ohne neues Ausrichten weitermachen
+            auge.kalibrieren(*json.loads(AUSRICHTUNG.read_text("utf-8")))
+        except (ValueError, TypeError, cv2.error):
+            pass
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(*zertifikat())
     runner = web.AppRunner(app_bauen(), access_log=None, shutdown_timeout=1)
@@ -929,17 +1331,22 @@ async def haupt():
     except OSError as e:
         sys.exit(f"Port {HTTP_PORT} oder {HTTPS_PORT} ist belegt. Laeuft AutoDart schon? ({e})")
     print(f"\n  Live-Ansicht:  http://localhost:{HTTP_PORT}   (andere Geraete: http://{LAN_IP}:{HTTP_PORT})"
-          f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n\n  Beenden mit Strg+C\n")
-    if "--kein-browser" not in sys.argv:
+          f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n  Version:       {VERSION}\n\n  Beenden mit Strg+C\n")
+    if "--kein-browser" not in sys.argv and "--weiter" not in sys.argv:
         webbrowser.open(f"http://localhost:{HTTP_PORT}")
+    ende = asyncio.Event()
+    waechter_aufgabe = None if "--kein-update" in sys.argv else asyncio.create_task(auf_updates_achten(ende))
     try:
-        await asyncio.Event().wait()
+        await ende.wait()
     finally:
+        if waechter_aufgabe:
+            waechter_aufgabe.cancel()
         await runner.cleanup()
+    return NEUSTART
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(haupt())
+        sys.exit(asyncio.run(haupt()))
     except KeyboardInterrupt:
         pass

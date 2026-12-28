@@ -2,29 +2,24 @@
 
 Wertet eine Dartscheibe mit der Handykamera aus und zeigt den Spielstand live im Browser.
 
-## Einrichten
-
-```
-py -m pip install -r requirements.txt
-```
-
 ## Starten
 
 ```
 py autodart.py
 ```
 
-Die Live-Seite öffnet sich am PC. QR-Code mit dem Handy scannen (gleiches WLAN), Kamera starten
-und bei leerer Scheibe die vier Punkte am Doppelring setzen. Handy fest aufstellen, 25 bis 45 Grad
-seitlich versetzt.
+Fehlende Pakete werden beim ersten Start installiert.
+
+Die Live-Seite öffnet sich am PC. QR-Code mit dem Handy scannen (gleiches WLAN) und Kamera starten.
+Handy fest aufstellen, 25 bis 45 Grad seitlich versetzt. Heranzoomen (Regler oder zwei Finger), bis die
+Scheibe das Bild füllt. Sie wird automatisch erkannt: Liegt das Raster auf den Drähten und stimmen die
+Zahlen, „Raster passt“ drücken. Verrutscht die Kamera später bei leerer Scheibe, richtet sich das
+Programm selbst neu aus.
 
 ## Aktualisieren
 
-```
-git pull
-```
-
-Danach das Programm neu starten. Spielstände (`autodart_daten.json`) bleiben auf dem PC.
+Passiert von selbst: beim Start und alle 30 Sekunden im Betrieb. Neu gestartet wird erst, wenn keine
+Darts stecken; Spielstand und Ausrichtung bleiben erhalten. Abschalten mit `--kein-update`. Spielstände (`autodart_daten.json`) bleiben auf dem PC.
 
 ## Erkennung testen
 
