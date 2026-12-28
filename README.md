@@ -21,6 +21,9 @@ Programm selbst neu aus.
 Passiert von selbst: beim Start und alle 30 Sekunden im Betrieb. Neu gestartet wird erst, wenn keine
 Darts stecken; Spielstand und Ausrichtung bleiben erhalten. Abschalten mit `--kein-update`. Spielstände (`autodart_daten.json`) bleiben auf dem PC.
 
+Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. Sobald sie in `main`
+übernommen ist, lädt AutoDart sie in den Ordner.
+
 ## Erkennung testen
 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
