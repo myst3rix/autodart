@@ -1,0 +1,945 @@
+"""
+AutoDart - Dartscheibe mit der Handykamera auswerten, Spielstand live im Browser.
+
+Einmalig installieren:
+    py -m pip install opencv-python numpy aiohttp cryptography qrcode
+Starten:
+    py autodart.py
+
+Danach oeffnet sich die Live-Seite am PC. Dort den QR-Code mit dem Handy scannen.
+Handy und PC muessen im selben WLAN sein. Alle Daten bleiben auf dem PC
+(autodart_daten.json neben diesem Skript).
+"""
+import asyncio
+import csv
+import datetime as dt
+import functools
+import io
+import ipaddress
+import json
+import math
+import socket
+import ssl
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+
+try:
+    import cv2
+    import numpy as np
+    import qrcode
+    import qrcode.image.svg
+    from aiohttp import web
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+except ImportError as e:
+    sys.exit(f"Es fehlt ein Paket ({e.name}). Bitte einmal ausfuehren:\n"
+             "  py -m pip install opencv-python numpy aiohttp cryptography qrcode")
+
+ORDNER = Path(__file__).resolve().parent
+DATEN = ORDNER / "autodart_daten.json"
+HTTP_PORT, HTTPS_PORT = 8000, 8443
+
+# ---------------------------------------------------------------- Scheibe
+# Koordinaten in Millimetern, Mittelpunkt (0,0), x nach rechts, y nach unten.
+ZAHLEN = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
+R_BULL, R_BULL25, R_T1, R_T2, R_D1, R_D2 = 6.35, 15.9, 99, 107, 162, 170
+# Draht-Kreuzungen an der Aussenkante des Doppelrings: 5|20, 13|6, 17|3, 8|11
+KALIB_WINKEL = [-9, 81, 171, 261]
+
+
+def polar(grad, r):
+    w = math.radians(grad)
+    return r * math.sin(w), -r * math.cos(w)
+
+
+def werten(x, y):
+    """Position in mm -> Wurf."""
+    r = math.hypot(x, y)
+    z = ZAHLEN[int(((math.degrees(math.atan2(x, -y)) + 9) % 360) // 18)]
+    if r <= R_BULL:
+        f, m, name = 25, 2, "Bull"
+    elif r <= R_BULL25:
+        f, m, name = 25, 1, "25"
+    elif r > R_D2:
+        f, m, name = 0, 1, "0"
+    elif R_T1 <= r <= R_T2:
+        f, m, name = z, 3, f"T{z}"
+    elif r >= R_D1:
+        f, m, name = z, 2, f"D{z}"
+    else:
+        f, m, name = z, 1, str(z)
+    return {"feld": f, "mult": m, "name": name, "punkte": f * m,
+            "x": round(x, 1), "y": round(y, 1)}
+
+
+# ---------------------------------------------------------------- Erkennung
+class Erkennung:
+    """Vergleicht ruhige Bilder miteinander: Was neu im Bild steckt, ist ein Dart."""
+    SCHWELLE = 26          # Helligkeitsunterschied, ab dem ein Pixel als veraendert gilt
+    RUHIGE_BILDER = 3      # so viele ruhige Bilder, bevor ausgewertet wird
+    DART_MIN, DART_MAX = 110, 7000   # Flaeche in mm2 der Scheibenebene
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.H = None
+        self.groesse = None
+        self.status, self.text = "kalibrieren", "Scheibe noch nicht ausgerichtet"
+        self._leeren()
+
+    def _leeren(self):
+        self.ref = self.leer = self.vorher = None
+        self.ruhig = 0
+        self.ziehen = False
+        self.steckt = False
+
+    # -- Ausrichten
+    def kalibrieren(self, punkte, w, h):
+        with self.lock:
+            img = np.float32([[p[0] * w, p[1] * h] for p in punkte])
+            if (not cv2.isContourConvex(img.reshape(-1, 1, 2))
+                    or cv2.contourArea(img) < 0.02 * w * h):
+                raise ValueError("Die vier Punkte passen nicht zusammen. Bitte noch einmal "
+                                 "in der angezeigten Reihenfolge setzen.")
+            mm = np.float32([polar(a, R_D2) for a in KALIB_WINKEL])
+            self.H = cv2.getPerspectiveTransform(mm, img)
+            self.Hinv = np.linalg.inv(self.H)
+            self.groesse = (w, h)
+            rand = self.zu_bild([polar(a, R_D2) for a in range(0, 360, 6)])
+            self.px_mm = math.sqrt(cv2.contourArea(rand) / (math.pi * R_D2 ** 2))
+            # Suchbereich: etwas groesser als die Scheibe, weil Flights herausragen
+            m = rand.mean(axis=0)
+            self.roi = np.zeros((h, w), np.uint8)
+            cv2.fillConvexPoly(self.roi, np.int32(m + (rand - m) * 1.35), 255)
+            self.fuss = self._kamera_fusspunkt(w, h)
+            self._leeren()
+            self.status, self.text = "bereit", "Ausgerichtet - Scheibe wird eingelesen"
+
+    def zu_bild(self, pts):
+        return cv2.perspectiveTransform(np.float32(pts).reshape(-1, 1, 2), self.H).reshape(-1, 2)
+
+    def zu_mm(self, pts):
+        return cv2.perspectiveTransform(np.float32(pts).reshape(-1, 1, 2),
+                                        np.float32(self.Hinv)).reshape(-1, 2)
+
+    def _kamera_fusspunkt(self, w, h):
+        """Punkt der Scheibenebene, dem die Kamera senkrecht gegenueber steht.
+        Alles, was aus der Scheibe ragt, erscheint von dort weg verschoben -
+        die Spitze ist also das Ende, das naeher am Fusspunkt liegt."""
+        s = max(w, h)
+        N = np.array([[1 / s, 0, -w / 2 / s], [0, 1 / s, -h / 2 / s], [0, 0, 1]])
+        H = N @ self.H
+        H = H / np.linalg.norm(H[:, 0])
+        a1, b1 = H[0, 0] * H[0, 1] + H[1, 0] * H[1, 1], H[2, 0] * H[2, 1]
+        a2 = H[0, 0] ** 2 + H[1, 0] ** 2 - H[0, 1] ** 2 - H[1, 1] ** 2
+        b2 = H[2, 0] ** 2 - H[2, 1] ** 2
+        u = -(a1 * b1 + a2 * b2) / (a1 ** 2 + a2 ** 2 + 1e-12)
+        f = 1 / math.sqrt(u) if u > 0 else 0.8
+        if not 0.5 < f < 3:
+            f = 0.8
+        B = np.diag([1 / f, 1 / f, 1]) @ H
+        B *= 2 / (np.linalg.norm(B[:, 0]) + np.linalg.norm(B[:, 1]))
+        if B[2, 2] < 0:
+            B = -B
+        R = np.column_stack([B[:, 0], B[:, 1], np.cross(B[:, 0], B[:, 1])])
+        return (-R.T @ B[:, 2])[:2]
+
+    def raster(self):
+        """Linien der Scheibe in Bildkoordinaten (0..1) fuer die Kontrolle am Handy."""
+        w, h = self.groesse
+        linien = [[polar(a, r) for a in range(0, 361, 6)]
+                  for r in (R_BULL25, R_T1, R_T2, R_D1, R_D2)]
+        linien += [[polar(i * 18 + 9, R_BULL25), polar(i * 18 + 9, R_D2)] for i in range(20)]
+        return [(self.zu_bild(l) / [w, h]).round(4).tolist() for l in linien]
+
+    # -- Bildvergleich
+    def _diff(self, a, b):
+        """Groesster Farbunterschied je Pixel, Belichtungsschwankung herausgerechnet."""
+        maske = self.roi > 0
+        faktor = np.clip(np.median(b[maske][::7].astype(np.float32) + 1)
+                         / np.median(a[maske][::7].astype(np.float32) + 1), 0.7, 1.4)
+        d = cv2.absdiff(cv2.convertScaleAbs(a, alpha=float(faktor)), b).max(axis=2)
+        d[~maske] = 0
+        return d
+
+    @staticmethod
+    def _schatten_weg(d, vor, nach):
+        """Schatten machen eine Stelle dunkler, lassen die Farbe aber gleich.
+        Solche Pixel zaehlen nicht zum Dart."""
+        ys, xs = np.nonzero(d > 8)
+        if not len(ys):
+            return d
+        a = cv2.GaussianBlur(vor, (5, 5), 0)[ys, xs].astype(np.float32)
+        b = cv2.GaussianBlur(nach, (5, 5), 0)[ys, xs].astype(np.float32)
+        k = (a * b).sum(1) / ((a * a).sum(1) + 1)
+        rest = np.abs(b - k[:, None] * a).max(1)
+        weg = (k > 0.55) & (k < 1) & (rest < 7)
+        d = d.copy()
+        d[ys[weg], xs[weg]] = 0
+        return d
+
+    def _maske(self, d):
+        m = (d > self.SCHWELLE).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+        return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+
+    def _flaeche(self, m):
+        return cv2.countNonZero(m) / self.px_mm ** 2
+
+    def neu_einlesen(self):
+        with self.lock:
+            self._leeren()
+
+    def ziehen_abwarten(self, an=True):
+        with self.lock:
+            self.ziehen = an and self.steckt
+
+    def bild(self, jpg):
+        """Ein Kamerabild auswerten. Rueckgabe: None, ('wurf', dart) oder ('gezogen',)."""
+        with self.lock:
+            img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+            if img is None or self.H is None:
+                return None
+            if (img.shape[1], img.shape[0]) != self.groesse:
+                self.status, self.text = "kalibrieren", "Handy gedreht - bitte neu ausrichten"
+                return None
+            img = cv2.GaussianBlur(img, (3, 3), 0)
+            vorher, self.vorher = self.vorher, img
+            if vorher is None:
+                return None
+            if self._flaeche(self._maske(self._diff(vorher, img))) > self.DART_MIN / 2:
+                self.ruhig = 0
+                self.status, self.text = "bewegung", "Bewegung ..."
+                return None
+            self.ruhig += 1
+            if self.ruhig < self.RUHIGE_BILDER:
+                return None
+            return self._auswerten(img)
+
+    def _auswerten(self, img):
+        if self.ref is None:
+            self.ref = self.leer = img
+            self.steckt = self.ziehen = False
+        m_leer = self._flaeche(self._maske(self._diff(self.leer, img)))
+        if self.steckt and m_leer < self.DART_MIN:
+            self.ref = self.leer = img
+            self.steckt = self.ziehen = False
+            self.status, self.text = "bereit", "Bereit"
+            return ("gezogen",)
+        if self.ziehen:
+            self.status, self.text = "ziehen", "Darts ziehen"
+            return None
+
+        roh = self._diff(self.ref, img)
+        m = self._maske(self._schatten_weg(roh, self.ref, img))
+        flaeche = self._flaeche(m)
+        if flaeche < self.DART_MIN:
+            self.status, self.text = "bereit", "Bereit"
+            if flaeche < self.DART_MIN / 4:      # langsame Lichtaenderungen mitnehmen
+                self.ref = img
+                if not self.steckt:
+                    self.leer = img
+            return None
+        if flaeche > self.DART_MAX:
+            self.status = "gestoert"
+            self.text = "Bild stark verändert. Kamera verrutscht? Dann neu ausrichten"
+            return None
+        if self.steckt:
+            # Sieht die geaenderte Stelle wieder aus wie die leere Scheibe? Dann wurde gezogen.
+            w = m > 0
+            jetzt = self._diff(self.leer, img)[w].mean()
+            davor = self._diff(self.leer, self.ref)[w].mean()
+            if jetzt < 0.5 * davor:
+                self.ziehen = True
+                self.status, self.text = "ziehen", "Darts ziehen"
+                return None
+        spitze = self._spitze(roh, m)
+        if spitze is None:
+            self.status, self.text = "gestoert", "Änderung erkannt, aber kein Dart"
+            return None
+        self.ref = img
+        self.steckt = True
+        x, y = self.zu_mm([spitze])[0]
+        wurf = werten(float(x), float(y))
+        self.status, self.text = "bereit", f"Erkannt: {wurf['name']}"
+        return ("wurf", wurf)
+
+    def _spitze(self, roh, m):
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+        mind = max(6, 6 * self.px_mm ** 2)
+        teile = sorted((i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= mind),
+                       key=lambda i: -st[i, cv2.CC_STAT_AREA])
+        if not teile:
+            return None
+
+        def punkte(ids):
+            ys, xs = np.nonzero(np.isin(lab, ids))
+            return np.column_stack([xs, ys]).astype(np.float32)
+
+        def achse(p):
+            vx, vy, x0, y0 = cv2.fitLine(p, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+            return np.array([vx, vy]), np.array([x0, y0])
+
+        def richtung(a, b):
+            """+1: a liegt zum Kamera-Fusspunkt hin, -1: b, um 0: quer dazu."""
+            am, bm = self.zu_mm([a, b])
+            return ((np.linalg.norm(bm - self.fuss) - np.linalg.norm(am - self.fuss))
+                    / (np.linalg.norm(bm - am) + 1e-6))
+
+        def eignung(i):
+            q = punkte([i])
+            v, p0 = achse(q)
+            t = (q - p0) @ v
+            lang, breit = np.ptp(t), np.ptp((q - p0) @ [-v[1], v[0]])
+            schlank = max(0.05, 1 - breit / (lang + 1e-6))
+            return lang * schlank * (0.1 + abs(richtung(p0 + v * t.min(), p0 + v * t.max())))
+
+        # Ein Dart zerfaellt auf dunklen Feldern oft in Stuecke. Vom schlanken Stueck aus,
+        # das zur Kameraperspektive passt (nicht vom Flight), alles auf der Achse einsammeln
+        dabei = [max(teile[:5], key=eignung)]
+        for _ in range(2):
+            v, p0 = achse(punkte(dabei))
+            t = (punkte(dabei) - p0) @ v
+            for i in teile:
+                if i in dabei:
+                    continue
+                q = punkte([i]) - p0
+                luecke = max(t.min() - (q @ v).max(), (q @ v).min() - t.max(), 0)
+                if (np.abs(q @ [-v[1], v[0]]).mean() < 6 * self.px_mm
+                        and luecke < 45 * self.px_mm):
+                    dabei.append(i)
+        p = punkte(dabei)
+        v, p0 = achse(p)
+        t, quer = (p - p0) @ v, (p - p0) @ [-v[1], v[0]]
+        lang = t.max() - t.min()
+        if lang < 18 * self.px_mm:
+            return None
+
+        # Welches Ende steckt? Kamerageometrie plus: der Flight ist breiter als die Spitze.
+        a, b = p0 + v * t.min(), p0 + v * t.max()
+        geo = richtung(a, b)
+        ba = np.ptp(quer[t < t.min() + 0.3 * lang])
+        bb = np.ptp(quer[t > t.max() - 0.3 * lang])
+        if geo + (bb - ba) / (ba + bb + 1e-6) < 0:
+            v, t, quer = -v, -t, -quer          # Spitze liegt danach bei t.min()
+
+        # Achse nur aus der vorderen Haelfte: Flight zieht sie sonst zur Seite
+        vorn = p[t < t.min() + 0.5 * lang]
+        ende = t.min()
+        if len(vorn) > 20:
+            v2, p2 = achse(vorn)
+            if abs(v2 @ v) > 0.9:
+                v, p0 = (v2 if v2 @ v > 0 else -v2), p2
+                ende = ((vorn - p0) @ v).min()
+        # Die duenne Stahlspitze hebt sich oft kaum ab: solange weitergehen, wie auf der
+        # Achse mehr passiert als direkt daneben (ein Schatten ist breit, die Spitze schmal)
+        n = np.array([-v[1], v[0]])
+        s = ende + 2
+        letzte, luecke = None, 0
+        while s > ende - 38 * self.px_mm and luecke < 4:
+            s -= 1
+            q = p0 + v * s + np.outer([-4, -1, 0, 1, 4], n)
+            w = cv2.remap(roh, np.float32(q[:, :1]), np.float32(q[:, 1:]), cv2.INTER_LINEAR).ravel()
+            if int(w[1:4].max()) - max(int(w[0]), int(w[4])) > 12:
+                luecke, letzte = 0, s
+            else:
+                luecke += 1
+        if letzte is not None:
+            ende = min(ende, letzte)
+        ende += 1.5        # Weichzeichnen und Maske vergroessern den Dart um gut einen Pixel
+        return p0 + v * ende
+
+
+# ---------------------------------------------------------------- Spiel
+@functools.lru_cache(maxsize=None)
+def finish(rest, darts, doppel):
+    """Kuerzester Weg auf null, None wenn nicht moeglich."""
+    alle = [(f"T{z}", 3 * z) for z in range(20, 0, -1)] + [("Bull", 50), ("25", 25)] \
+        + [(str(z), z) for z in range(20, 0, -1)]
+    dopp = [(f"D{z}", 2 * z) for z in (20, 16, 18, 12, 8, 10, 4, 14, 6, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1)] \
+        + [("Bull", 50)]
+    for n, p in (dopp if doppel else alle + dopp):
+        if p == rest:
+            return (n,)
+    if darts > 1:
+        wege = []
+        for n, p in alle:
+            if p < rest:
+                w = finish(rest - p, darts - 1, doppel)
+                if w:
+                    if len(w) == 1:
+                        return (n,) + w
+                    wege.append((n,) + w)
+        if wege:
+            return min(wege, key=len)
+    return None
+
+
+class Spiel:
+    def __init__(self):
+        self.legs = []
+        if DATEN.exists():
+            try:
+                self.legs = json.loads(DATEN.read_text("utf-8"))["legs"]
+            except (ValueError, KeyError, TypeError):
+                DATEN.replace(DATEN.with_suffix(".defekt.json"))
+        if not self.legs:
+            self.neu(["Spieler 1", "Spieler 2"], 501, True)
+
+    def speichern(self):
+        tmp = DATEN.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"legs": self.legs}, ensure_ascii=False), "utf-8")
+        tmp.replace(DATEN)
+
+    @property
+    def leg(self):
+        return self.legs[-1]
+
+    def neu(self, spieler, start, doppel):
+        nr = max((l["spiel"] for l in self.legs), default=0) + 1
+        self.legs.append({"spiel": nr, "zeit": dt.datetime.now().isoformat(timespec="seconds"),
+                          "spieler": spieler, "start": start, "doppel_aus": doppel,
+                          "beginnt": 0, "aufnahmen": []})
+
+    def naechstes_leg(self):
+        l = self.leg
+        self.legs.append({**l, "zeit": dt.datetime.now().isoformat(timespec="seconds"),
+                          "beginnt": (l["beginnt"] + 1) % len(l["spieler"]), "aufnahmen": []})
+
+    @staticmethod
+    def rechnen(leg):
+        """Spielt das Leg aus der Wurfliste nach - so stimmen auch Korrekturen immer."""
+        n = len(leg["spieler"])
+        rest = [leg["start"]] * n
+        zeilen, sieger = [], None
+        for a in leg["aufnahmen"]:
+            r, bust = rest[a["spieler"]], False
+            for d in a["darts"]:
+                r -= d["punkte"]
+                if r < 0 or (leg["doppel_aus"] and (r == 1 or (r == 0 and d["mult"] != 2))):
+                    bust = True
+                    break
+                if r == 0:
+                    sieger = a["spieler"]
+                    break
+            punkte = 0 if bust else rest[a["spieler"]] - r
+            if not bust:
+                rest[a["spieler"]] = r
+            zeilen.append({"spieler": a["spieler"], "darts": a["darts"], "punkte": punkte,
+                           "rest": rest[a["spieler"]], "bust": bust, "zu": a["zu"],
+                           "fertig": a["zu"] or bust or sieger is not None or len(a["darts"]) >= 3})
+        return rest, zeilen, sieger
+
+    def fertig(self):
+        z = self.rechnen(self.leg)[1]
+        return bool(z) and not z[-1]["zu"] and z[-1]["fertig"]
+
+    def _offen(self):
+        l = self.leg
+        if not l["aufnahmen"] or l["aufnahmen"][-1]["zu"]:
+            p = ((l["aufnahmen"][-1]["spieler"] + 1) % len(l["spieler"])
+                 if l["aufnahmen"] else l["beginnt"])
+            l["aufnahmen"].append({"spieler": p, "darts": [], "zu": False})
+        return l["aufnahmen"][-1]
+
+    def wurf(self, d, kamera=False):
+        if self.rechnen(self.leg)[2] is not None:
+            return
+        if self.fertig():
+            if kamera:
+                return
+            self.weiter()
+        self._offen()["darts"].append(d)
+
+    def weiter(self):
+        if self.rechnen(self.leg)[2] is None:
+            self._offen()["zu"] = True
+
+    def gezogen(self):
+        a = self.leg["aufnahmen"]
+        if a and not a[-1]["zu"] and a[-1]["darts"]:
+            self.weiter()
+
+    def zurueck(self):
+        a = self.leg["aufnahmen"]
+        if a and not a[-1]["darts"]:
+            a.pop()
+        if a:
+            a[-1]["zu"] = False
+            if a[-1]["darts"]:
+                a[-1]["darts"].pop()
+
+    def korrektur(self, i, d):
+        a = self.leg["aufnahmen"]
+        if a and not a[-1]["zu"] and 0 <= i < len(a[-1]["darts"]):
+            a[-1]["darts"][i] = d
+
+    def stand(self):
+        l = self.leg
+        rest, zeilen, sieger = self.rechnen(l)
+        n = len(l["spieler"])
+        offen = zeilen[-1] if zeilen and not zeilen[-1]["zu"] else None
+        dran = (offen["spieler"] if offen else
+                (zeilen[-1]["spieler"] + 1) % n if zeilen else l["beginnt"])
+        siege = [0] * n
+        for x in self.legs:
+            if x["spiel"] == l["spiel"]:
+                s = self.rechnen(x)[2]
+                if s is not None:
+                    siege[s] += 1
+        spieler = []
+        for i, name in enumerate(l["spieler"]):
+            z = [x for x in zeilen if x["spieler"] == i]
+            darts = sum(len(x["darts"]) if x is offen else 3 for x in z)
+            if sieger == i and z and z[-1] is not offen:
+                darts += len(z[-1]["darts"]) - 3
+            spieler.append({"name": name, "rest": rest[i], "legs": siege[i],
+                            "schnitt": round(sum(x["punkte"] for x in z) / darts * 3, 1) if darts else None,
+                            "hoechste": max((x["punkte"] for x in z), default=0)})
+        uebrig = 3 - len(offen["darts"]) if offen else 3
+        weg = None
+        if sieger is None and uebrig and not (offen and offen["fertig"]):
+            weg = finish(rest[dran], uebrig, l["doppel_aus"])
+        return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen,
+                "finish": weg, "start": l["start"], "doppel_aus": l["doppel_aus"],
+                "verlauf": [z for z in zeilen if z["zu"]][::-1][:40]}
+
+    def als_csv(self):
+        out = io.StringIO()
+        w = csv.writer(out, delimiter=";", lineterminator="\r\n")
+        w.writerow(["Spiel", "Leg-Beginn", "Startpunkte", "Aufnahme", "Spieler",
+                    "Dart 1", "Dart 2", "Dart 3", "Punkte", "Rest", "Überworfen"])
+        for l in self.legs:
+            for i, z in enumerate(self.rechnen(l)[1], 1):
+                darts = [d["name"] for d in z["darts"]] + [""] * 3
+                name = l["spieler"][z["spieler"]]
+                if name[:1] in "=+-@":
+                    name = "'" + name
+                w.writerow([l["spiel"], l["zeit"], l["start"], i, name, *darts[:3],
+                            z["punkte"], z["rest"], "ja" if z["bust"] else ""])
+        return out.getvalue()
+
+
+# ---------------------------------------------------------------- Webserver
+spiel = Spiel()
+auge = Erkennung()
+letztes_bild = {"jpg": None, "zeit": 0.0}
+zuhoerer = set()
+LAN_IP = "127.0.0.1"
+
+
+def eigene_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 9))       # sendet nichts, waehlt nur die Netzwerkkarte
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def stand():
+    alter = asyncio.get_running_loop().time() - letztes_bild["zeit"]
+    an = letztes_bild["jpg"] is not None and alter < 4
+    return {**spiel.stand(), "kamera": {
+        "an": an, "status": auge.status if an else "aus",
+        "text": auge.text if an else "Kamera nicht verbunden",
+        "adresse": f"https://{LAN_IP}:{HTTPS_PORT}/kamera"}}
+
+
+def melden():
+    s = json.dumps(stand(), ensure_ascii=False)
+    for q in zuhoerer:
+        if q.full():
+            q.get_nowait()
+        q.put_nowait(s)
+
+
+async def takt(app):
+    async def lauf():
+        alt = None
+        while True:
+            await asyncio.sleep(1)
+            neu = stand()["kamera"]
+            if neu != alt:
+                alt = neu
+                melden()
+    t = asyncio.create_task(lauf())
+    yield
+    t.cancel()
+
+
+async def events(req):
+    r = web.StreamResponse(headers={"Content-Type": "text/event-stream",
+                                    "Cache-Control": "no-cache"})
+    await r.prepare(req)
+    q = asyncio.Queue(maxsize=5)
+    zuhoerer.add(q)
+    try:
+        await r.write(f"data: {json.dumps(stand(), ensure_ascii=False)}\n\n".encode())
+        while True:
+            try:
+                s = await asyncio.wait_for(q.get(), 10)
+                await r.write(f"data: {s}\n\n".encode())
+            except asyncio.TimeoutError:
+                await r.write(b": ping\n\n")
+    except (ConnectionError, asyncio.CancelledError):
+        pass
+    finally:
+        zuhoerer.discard(q)
+    return r
+
+
+async def api_bild(req):
+    jpg = await req.read()
+    letztes_bild.update(jpg=jpg, zeit=asyncio.get_running_loop().time())
+    vor = (auge.status, auge.text)
+    erg = await asyncio.to_thread(auge.bild, jpg)
+    if erg:
+        if erg[0] == "wurf":
+            spiel.wurf(erg[1], kamera=True)
+            if spiel.fertig():
+                auge.ziehen_abwarten()
+        else:
+            spiel.gezogen()
+        spiel.speichern()
+    if erg or vor != (auge.status, auge.text):
+        melden()
+    s = spiel.stand()
+    p = s["spieler"][s["dran"]]
+    return web.json_response({
+        "status": auge.status, "text": auge.text, "name": p["name"], "rest": p["rest"],
+        "darts": [d["name"] for d in s["offen"]["darts"]] if s["offen"] else []})
+
+
+async def api_kalibrieren(req):
+    b = await req.json()
+    try:
+        pts = [[float(x), float(y)] for x, y in b["punkte"]]
+        if len(pts) != 4:
+            raise ValueError("Es werden genau vier Punkte gebraucht.")
+        auge.kalibrieren(pts, int(b["w"]), int(b["h"]))
+    except (KeyError, TypeError, ValueError, cv2.error) as e:
+        return web.json_response({"fehler": str(e)}, status=400)
+    melden()
+    return web.json_response({"raster": auge.raster()})
+
+
+async def api_leer(req):
+    auge.neu_einlesen()
+    return web.json_response({"ok": True})
+
+
+async def api_spiel(req):
+    b = await req.json()
+    namen = [str(n).strip()[:24] for n in b.get("spieler", []) if str(n).strip()][:8]
+    start = b.get("start")
+    if not namen or start not in (170, 301, 501, 701):
+        return web.json_response({"fehler": "Mindestens ein Name und eine gültige Punktzahl."}, status=400)
+    spiel.neu(namen, start, bool(b.get("doppel_aus", True)))
+    auge.ziehen_abwarten()
+    spiel.speichern()
+    melden()
+    return web.json_response({"ok": True})
+
+
+async def api_aktion(req):
+    b = await req.json()
+    typ = b.get("typ")
+    if typ in ("wurf", "korrektur"):
+        d = werten(float(b["x"]), float(b["y"]))
+        if typ == "wurf":
+            spiel.wurf(d)
+        else:
+            spiel.korrektur(int(b["i"]), d)
+        auge.ziehen_abwarten(spiel.fertig())
+    elif typ == "weiter":
+        spiel.weiter()
+        auge.ziehen_abwarten()
+    elif typ == "zurueck":
+        spiel.zurueck()
+        auge.ziehen_abwarten(spiel.fertig())
+    elif typ == "leg":
+        spiel.naechstes_leg()
+        auge.ziehen_abwarten()
+    else:
+        return web.json_response({"fehler": "Unbekannte Aktion"}, status=400)
+    spiel.speichern()
+    melden()
+    return web.json_response({"ok": True})
+
+
+async def bild_jpg(req):
+    if letztes_bild["jpg"] is None:
+        return web.Response(status=404)
+    return web.Response(body=letztes_bild["jpg"], content_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+
+
+async def qr_svg(req):
+    img = qrcode.make(f"https://{LAN_IP}:{HTTPS_PORT}/kamera", border=2,
+                      image_factory=qrcode.image.svg.SvgPathImage)
+    return web.Response(body=img.to_string(), content_type="image/svg+xml")
+
+
+async def export_csv(req):
+    return web.Response(body=("\ufeff" + spiel.als_csv()).encode(), content_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="autodart.csv"'})
+
+
+def zertifikat():
+    """Selbst ausgestelltes Zertifikat: Handys geben die Kamera nur ueber https frei."""
+    crt, key = ORDNER / "autodart_cert.pem", ORDNER / "autodart_key.pem"
+    ip = ipaddress.ip_address(LAN_IP)
+    if crt.exists() and key.exists():
+        try:
+            c = x509.load_pem_x509_certificate(crt.read_bytes())
+            san = c.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+            jetzt = dt.datetime.now(dt.timezone.utc)
+            if ip in san.get_values_for_type(x509.IPAddress) and c.not_valid_after_utc > jetzt:
+                return crt, key
+        except (ValueError, x509.ExtensionNotFound):
+            pass
+    k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "AutoDart lokal")])
+    jetzt = dt.datetime.now(dt.timezone.utc)
+    c = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(k.public_key())
+         .serial_number(x509.random_serial_number())
+         .not_valid_before(jetzt - dt.timedelta(days=1)).not_valid_after(jetzt + dt.timedelta(days=365))
+         .add_extension(x509.SubjectAlternativeName(
+             [x509.DNSName("localhost"), x509.IPAddress(ip)]), False)
+         .sign(k, hashes.SHA256()))
+    key.write_bytes(k.private_bytes(serialization.Encoding.PEM,
+                                    serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    crt.write_bytes(c.public_bytes(serialization.Encoding.PEM))
+    return crt, key
+
+
+# ---------------------------------------------------------------- Seiten
+STIL = """
+:root{--grund:#14201b;--flaeche:#1c2c25;--linie:#33473e;--creme:#f0e4c9;--matt:#a9b5a6;
+--rot:#e0483e;--gruen:#2f9e63}
+*{box-sizing:border-box}
+body{margin:0;background:var(--grund);color:var(--creme);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit;background:var(--flaeche);border:1px solid var(--linie);
+border-radius:6px;padding:10px 14px;min-height:44px}
+button{cursor:pointer}button:hover{border-color:var(--creme)}
+button.haupt{background:var(--creme);color:#14201b;border-color:var(--creme);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--creme);outline-offset:2px}
+.zahl{font-family:Bahnschrift,"DIN Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+"""
+
+LIVE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart</title><style>""" + STIL + """
+main{max-width:1320px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:24px}
+header{max-width:1320px;margin:auto;padding:14px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font-size:20px;margin:0 auto 0 0}h2{font-size:16px;margin:24px 0 8px}
+#kstat{color:var(--matt)}#kstat.an{color:var(--creme)}
+#spieler{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.sp{background:var(--flaeche);border-radius:10px;padding:14px 18px;border:2px solid transparent;min-width:0}
+.sp.dran{border-color:var(--creme)}
+.sp b{display:block;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp .rest{font-size:clamp(72px,10vw,136px);line-height:1;font-weight:700}
+.sp small{color:var(--matt);font-size:14px;display:block}
+#aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-top:14px}
+#aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:10px}
+#aufnahme button.wahl{border-color:var(--rot);border-width:3px}
+#hinweis{min-height:28px;margin:12px 0;font-size:18px}
+.knoepfe{display:flex;gap:10px;flex-wrap:wrap}
+#board{width:100%;display:block;cursor:crosshair;touch-action:manipulation}
+#cam{width:100%;border-radius:10px;display:block;background:#000}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--linie)}
+th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
+#koppeln{display:flex;gap:16px;align-items:center;background:var(--flaeche);border-radius:10px;padding:14px}
+#koppeln img{width:132px;background:#fff;border-radius:6px;flex:none}#koppeln p{margin:0 0 6px;overflow-wrap:anywhere}
+dialog{background:var(--grund);color:inherit;border:1px solid var(--linie);border-radius:12px;padding:22px;width:min(440px,92vw)}
+dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:14px}
+dialog input:not([type=checkbox]),dialog select{width:100%;margin-top:4px}
+dialog input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:middle}
+[hidden]{display:none!important}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><h1>AutoDart</h1><span id="kstat" role="status"></span>
+<button id="neu">Neues Spiel</button><button id="csv">Würfe als CSV</button></header>
+<main><section>
+<div id="spieler"></div>
+<div id="aufnahme" class="zahl"></div>
+<div id="hinweis" aria-live="polite"></div>
+<div class="knoepfe"><button class="haupt" id="weiter">Nächster Spieler</button>
+<button id="leg" class="haupt" hidden>Nächstes Leg</button>
+<button id="null">Fehlwurf</button><button id="zurueck">Letzten Dart zurücknehmen</button></div>
+<h2>Verlauf</h2><table><thead><tr><th>Spieler</th><th>Darts</th><th class="r">Punkte</th><th class="r">Rest</th></tr></thead><tbody id="verlauf"></tbody></table>
+</section><section>
+<svg id="board" viewBox="-205 -205 410 410" role="img" aria-label="Dartscheibe, antippen um einen Wurf einzutragen"></svg>
+<h2>Kamera</h2>
+<div id="koppeln"><img src="/qr.svg" alt="QR-Code für die Kameraseite"><div><p>Mit dem Handy scannen (gleiches WLAN).</p>
+<p id="adr"></p><p style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
+<img id="cam" alt="Livebild der Handykamera" hidden>
+</section></main>
+<dialog id="dlg"><form method="dialog"><h2 style="margin-top:0">Neues Spiel</h2>
+<label>Spieler, durch Komma getrennt<input id="namen"></label>
+<label>Punkte<select id="start"><option>301</option><option selected>501</option><option>701</option><option>170</option></select></label>
+<label><input type="checkbox" id="dopp" checked> Mit Doppel beenden</label>
+<div class="knoepfe"><button class="haupt" id="los" value="ok">Spiel starten</button><button value="nein" formnovalidate>Abbrechen</button></div></form></dialog>
+<script>
+const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+let S=null,wahl=null;
+const api=(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const pol=(g,r)=>{const w=g*Math.PI/180;return[(r*Math.sin(w)).toFixed(2),(-r*Math.cos(w)).toFixed(2)]};
+const seg=(i,a,b,f)=>{const g=i*18-9,h=g+18;return `<path d="M${pol(g,a)}A${a} ${a} 0 0 1 ${pol(h,a)}L${pol(h,b)}A${b} ${b} 0 0 0 ${pol(g,b)}Z" fill="${f}" stroke="#8d8f88" stroke-width=".7"/>`};
+let b='<circle r="203" fill="#0c0f0d"/>';
+Z.forEach((z,i)=>{const d=i%2==0,g=d?'#16191a':'#ecdfc0',f=d?'#cf3a32':'#23834f';
+b+=seg(i,15.9,99,g)+seg(i,99,107,f)+seg(i,107,162,g)+seg(i,162,170,f);
+const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f0e4c9" font-size="20" text-anchor="middle" dominant-baseline="central" font-family="Bahnschrift,Arial Narrow,sans-serif">${z}</text>`});
+b+='<circle r="15.9" fill="#23834f" stroke="#8d8f88" stroke-width=".7"/><circle r="6.35" fill="#cf3a32" stroke="#8d8f88" stroke-width=".7"/><g id="treffer"></g>';
+$('board').innerHTML=b;
+$('board').onclick=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());
+ if(wahl!=null){api('aktion',{typ:'korrektur',i:wahl,x:p.x,y:p.y});wahl=null}else api('aktion',{typ:'wurf',x:p.x,y:p.y})};
+$('null').onclick=()=>{api('aktion',wahl!=null?{typ:'korrektur',i:wahl,x:0,y:200}:{typ:'wurf',x:0,y:200});wahl=null};
+for(const t of['weiter','zurueck','leg'])$(t).onclick=()=>{wahl=null;api('aktion',{typ:t})};
+$('csv').onclick=()=>{location.href='/export.csv'};
+$('neu').onclick=()=>{$('namen').value=S.spieler.map(s=>s.name).join(', ');$('start').value=S.start;$('dopp').checked=S.doppel_aus;$('dlg').showModal()};
+$('los').onclick=e=>{const n=$('namen').value.split(',').map(s=>s.trim()).filter(Boolean);
+ if(!n.length){e.preventDefault();$('namen').focus();return}
+ api('spiel',{spieler:n,start:+$('start').value,doppel_aus:$('dopp').checked})};
+function zeigen(){
+ const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
+ $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'sp'+(i==s.dran?' dran':''));
+  e.append(el('b',p.name),el('div',p.rest,'rest zahl'),el('small',`Schnitt ${p.schnitt==null?'–':p.schnitt.toFixed(1).replace('.',',')} · höchste ${p.hoechste} · Legs ${p.legs}`));return e}));
+ $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',d[i]?d[i].name:'–',wahl==i?'wahl':'');k.disabled=!d[i];
+  k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
+  k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),el('div',o?(o.bust?'Bust':o.punkte):0));
+ $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
+  :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das Leg!`
+  :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
+  :s.finish?'Finish: '+s.finish.join('  '):'';
+ $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('null').disabled=s.sieger!=null&&wahl==null;
+ $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}
+  return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');
+ $('verlauf').replaceChildren(...s.verlauf.map(z=>{const r=el('tr');r.append(el('td',s.spieler[z.spieler].name),el('td',z.darts.map(x=>x.name).join('  ')||'–'),el('td',z.bust?'Bust':z.punkte,'r zahl'),el('td',z.rest,'r zahl'));return r}));
+ const k=s.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse;
+ $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
+const q=new EventSource('/events');q.onmessage=e=>{S=JSON.parse(e.data);zeigen()};
+q.onerror=()=>{$('kstat').textContent='Verbindung zum Programm getrennt';$('kstat').className=''};
+setInterval(()=>{if(S&&S.kamera.an)$('cam').src='/bild.jpg?'+Date.now()},500);
+</script></body></html>"""
+
+KAMERA = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart Kamera</title><style>""" + STIL + """
+body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
+#buehne{position:relative;line-height:0}canvas#c{max-width:100%;max-height:62dvh;border-radius:8px;background:#000;touch-action:none}
+#lupe{position:absolute;top:8px;width:120px;height:120px;border-radius:50%;border:3px solid var(--creme);pointer-events:none}
+#text{font-size:18px;min-height:52px;margin:0;max-width:34em}#stand{font-size:30px;margin:0}
+.k{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}video{position:absolute;width:1px;height:1px;opacity:0}[hidden]{display:none!important}
+</style></head><body>
+<video id="v" playsinline muted autoplay></video>
+<p id="text" role="status">Handy fest aufstellen, seitlich versetzt zur Scheibe (etwa 30 bis 45 Grad), sodass die ganze Scheibe im Bild ist.</p>
+<div id="buehne" hidden><canvas id="c"></canvas><canvas id="lupe" width="240" height="240" hidden></canvas></div>
+<p id="stand" class="zahl"></p>
+<div class="k"><button class="haupt" id="an">Kamera starten</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
+<button id="kal" hidden>Neu ausrichten</button><button id="leer" hidden>Scheibe ist leer</button></div>
+<script>
+const $=i=>document.getElementById(i),v=$('v'),c=$('c'),g=c.getContext('2d'),NAMEN=['20 und 5','6 und 13','3 und 17','11 und 8'],
+ORT=['oben','rechts','unten','links'];
+let modus='aus',pts=[],akt=null,raster=null,rasterBis=0,standbild=null,roh=document.createElement('canvas');
+const api=(p,b,t)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':t||'application/json'},body:t?b:JSON.stringify(b)});
+$('an').onclick=async()=>{
+ if(!navigator.mediaDevices){$('text').textContent='Die Kamera geht nur über die https-Adresse aus dem QR-Code.';return}
+ try{v.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});await v.play()}
+ catch(e){$('text').textContent=e.name=='NotAllowedError'?'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben und die Seite neu laden.':'Kamera ließ sich nicht starten: '+e.message;return}
+ $('an').hidden=true;$('buehne').hidden=false;wach();masse();malen();ausrichten();senden()};
+async function wach(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&modus!='aus')wach()});
+function masse(){const f=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*f),h=Math.round(v.videoHeight*f);
+ if(w&&(roh.width!=w||roh.height!=h)){roh.width=c.width=w;roh.height=c.height=h;return true}}
+function ausrichten(){modus='kal';pts=[];akt=null;raster=null;standbild=document.createElement('canvas');
+ standbild.width=roh.width;standbild.height=roh.height;standbild.getContext('2d').drawImage(v,0,0,roh.width,roh.height);
+ $('kal').hidden=$('leer').hidden=false;$('leer').hidden=true;$('kal').textContent='Neues Standbild';$('ok').hidden=false;$('ok').disabled=true;$('stand').textContent='';frage()}
+function frage(){const i=pts.length;$('text').textContent=`Punkt ${i+1} von 4 (${ORT[i]}): Außenkante des Doppelrings antippen, genau am Draht zwischen ${NAMEN[i]}.`}
+$('kal').onclick=ausrichten;
+$('leer').onclick=()=>api('leer',{});
+const pos=e=>{const r=c.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
+let start=null;
+c.onpointerdown=e=>{if(modus!='kal')return;c.setPointerCapture(e.pointerId);const p=pos(e);
+ // weit weg: Punkt springt hin; nah dran: feines Nachziehen
+ if(!akt||Math.hypot((p[0]-akt[0])*c.width,(p[1]-akt[1])*c.height)>c.width*.12)akt=p;
+ start={p,a:akt};$('ok').disabled=false;$('lupe').hidden=false};
+c.onpointermove=e=>{if(!start)return;const p=pos(e);akt=[0,1].map(k=>Math.min(1,Math.max(0,start.a[k]+(p[k]-start.p[k])*.5)))};
+c.onpointerup=c.onpointercancel=()=>{start=null};
+$('ok').onclick=async()=>{pts.push(akt);akt=null;$('ok').disabled=true;$('lupe').hidden=true;
+ if(pts.length<4)return frage();
+ let r,j;try{r=await api('kalibrieren',{punkte:pts,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
+ if(!r.ok){ausrichten();$('text').textContent=j.fehler+' '+$('text').textContent;return}
+ raster=j.raster;rasterBis=Date.now()+15000;modus='lauf';$('ok').hidden=true;$('leer').hidden=false;$('kal').textContent='Neu ausrichten'};
+function kreuz(p,f){const x=p[0]*c.width,y=p[1]*c.height;g.strokeStyle=f;g.lineWidth=2;g.beginPath();g.moveTo(x-16,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+16,y);g.moveTo(x,y-16);g.lineTo(x,y-3);g.moveTo(x,y+3);g.lineTo(x,y+16);g.stroke()}
+function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
+ if(modus!='kal')masse();
+ g.drawImage(modus=='kal'?standbild:v,0,0,c.width,c.height);
+ if(modus=='kal'){pts.forEach(p=>kreuz(p,'#4be08c'));if(akt){kreuz(akt,'#ffe23d');
+  const l=$('lupe').getContext('2d'),s=c.width/16;l.fillStyle='#000';l.fillRect(0,0,240,240);
+  l.drawImage(standbild,akt[0]*c.width-s/2,akt[1]*c.height-s/2,s,s,0,0,240,240);
+  l.strokeStyle='#ffe23d';l.lineWidth=2;l.beginPath();l.moveTo(120,60);l.lineTo(120,180);l.moveTo(60,120);l.lineTo(180,120);l.stroke();
+  $('lupe').style.left=akt[0]>.5?'8px':'auto';$('lupe').style.right=akt[0]>.5?'auto':'8px'}}
+ else if(raster&&Date.now()<rasterBis){g.strokeStyle='#4be08c';g.lineWidth=1.5;for(const l of raster){g.beginPath();l.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*c.width,p[1]*c.height));g.stroke()}}}
+async function senden(){
+ if(modus=='lauf'&&!document.hidden){try{
+  roh.getContext('2d').drawImage(v,0,0,roh.width,roh.height);
+  const b=await new Promise(r=>roh.toBlob(r,'image/jpeg',.85)),j=await(await api('bild',b,'image/jpeg')).json();
+  if(modus=='lauf'){$('text').textContent=Date.now()<rasterBis?'Liegt das grüne Raster genau auf den Drähten? Wenn nicht: neu ausrichten.':j.text;
+  $('stand').textContent=`${j.name}: ${j.rest}   ${j.darts.join('  ')}`}
+ }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await new Promise(r=>setTimeout(r,1000))}}
+ setTimeout(senden,130)}
+</script></body></html>"""
+
+
+def seite(html):
+    async def f(req):
+        return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+    return f
+
+
+def app_bauen():
+    app = web.Application(client_max_size=8 * 1024 * 1024)
+    app.cleanup_ctx.append(takt)
+    app.add_routes([
+        web.get("/", seite(LIVE)), web.get("/kamera", seite(KAMERA)), web.get("/events", events),
+        web.get("/bild.jpg", bild_jpg), web.get("/qr.svg", qr_svg), web.get("/export.csv", export_csv),
+        web.post("/api/bild", api_bild), web.post("/api/kalibrieren", api_kalibrieren),
+        web.post("/api/leer", api_leer), web.post("/api/spiel", api_spiel),
+        web.post("/api/aktion", api_aktion)])
+    return app
+
+
+async def haupt():
+    global LAN_IP
+    LAN_IP = eigene_ip()
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(*zertifikat())
+    runner = web.AppRunner(app_bauen(), access_log=None, shutdown_timeout=1)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, port=HTTP_PORT).start()
+        await web.TCPSite(runner, port=HTTPS_PORT, ssl_context=ctx).start()
+    except OSError as e:
+        sys.exit(f"Port {HTTP_PORT} oder {HTTPS_PORT} ist belegt. Laeuft AutoDart schon? ({e})")
+    print(f"\n  Live-Ansicht:  http://localhost:{HTTP_PORT}   (andere Geraete: http://{LAN_IP}:{HTTP_PORT})"
+          f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n\n  Beenden mit Strg+C\n")
+    if "--kein-browser" not in sys.argv:
+        webbrowser.open(f"http://localhost:{HTTP_PORT}")
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(haupt())
+    except KeyboardInterrupt:
+        pass
