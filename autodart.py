@@ -397,6 +397,7 @@ class Erkennung:
             self.Hinv = np.linalg.inv(self.H)
             self.groesse = (w, h)
             rand = self.zu_bild([polar(a, R_D2) for a in range(0, 360, 6)])
+            self.ringe = np.tile(np.float32(self.RINGE), (12, 1))
             self.px_mm = math.sqrt(cv2.contourArea(rand) / (math.pi * R_D2 ** 2))
             # Suchbereich: etwas groesser als die Scheibe, weil Flights herausragen
             m = rand.mean(axis=0)
@@ -487,6 +488,47 @@ class Erkennung:
         self.rauschen = 0.8 * self.rauschen + 0.2 * float(np.median(d)) if self.rauschen else float(np.median(d))
         self.schwelle = float(np.clip(max(self.SCHWELLE * self.licht, 3.2 * self.rauschen), 9, 40))
 
+    # -- Ringe
+    RINGE = (99.0, 107.0, 162.0, 170.0)       # Triple innen/aussen, Doppel innen/aussen nach Norm
+
+    def _ringe_messen(self, img):
+        """Wo liegen Triple- und Doppelring wirklich? Boards und Kalibrierung weichen um ein bis zwei
+        Millimeter ab, bei nur 8 mm breiten Ringen zaehlt das. Gemessen wird an den Farben Rot und
+        Gruen der leeren Scheibe, je 30 Grad."""
+        self.ringe = np.tile(np.float32(self.RINGE), (12, 1))
+        farbe = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)[..., 1].astype(np.float32)
+        winkel = np.array([w for w in range(360) if 3 <= (w + 9) % 18 <= 15])     # ohne Draehte
+        for spalte, (lo, hi) in ((0, (92, 114)), (2, (155, 177))):
+            radien = np.arange(lo, hi, 0.25)
+            q = self.zu_bild([polar(w, k) for w in winkel for k in radien]).reshape(len(winkel), len(radien), 2)
+            a = np.abs(cv2.remap(farbe, q[..., 0], q[..., 1], cv2.INTER_LINEAR) - 128)
+            gemessen = np.full((12, 2), np.nan)
+            for k in range(12):
+                p = a[np.abs((winkel - k * 30 + 180) % 360 - 180) <= 24].mean(axis=0)
+                p = p - np.percentile(p, 10)
+                j = np.nonzero(p > 0.5 * p.max())[0]
+                rand = radien[j[0]], radien[j[-1]]
+                if p.max() > 8 and 6 < rand[1] - rand[0] < 13:
+                    gemessen[k] = rand
+            soll = self.ringe[0, spalte:spalte + 2]
+            gut = np.abs(gemessen - soll).max(axis=1) < 4.5
+            if gut.sum() >= 8:                # sonst Normmasse behalten
+                gemessen[~gut] = np.median(gemessen[gut], axis=0)
+                self.ringe[:, spalte:spalte + 2] = gemessen
+
+    def zu_wertung(self, pts):
+        """Bildpunkte in mm, so gestreckt, dass die gemessenen Ringe auf den Normmassen liegen."""
+        out = []
+        for x, y in self.zu_mm(pts):
+            radius = math.hypot(x, y)
+            k = math.degrees(math.atan2(x, -y)) % 360 / 30
+            i, teil = int(k) % 12, k % 1
+            ist = self.ringe[i] * (1 - teil) + self.ringe[(i + 1) % 12] * teil
+            neu = np.interp(radius, [0, 20, *ist, 260], [0, 20, *self.RINGE, 260])
+            f = neu / radius if radius > 1e-6 else 1.0
+            out.append((x * f, y * f))
+        return np.float32(out)
+
     # -- Bildvergleich
     @staticmethod
     def _kanten(img):
@@ -574,6 +616,7 @@ class Erkennung:
                 if self._nachfuehren(img):
                     self._anker_setzen(img)
             self.ref = self.leer = img
+            self._ringe_messen(img)
             self.steckt = self.ziehen = False
         m_leer = self._flaeche(self._maske(self._diff(self.leer, img)))
         if self.steckt and m_leer < self.DART_MIN:
@@ -628,7 +671,7 @@ class Erkennung:
                     self.leer = img
             return None
         self.kein_dart = 0
-        wuerfe = [werten(float(x), float(y)) for x, y in self.zu_mm(spitzen)]
+        wuerfe = [werten(float(x), float(y)) for x, y in self.zu_wertung(spitzen)]
         self.probe = (self.ref, img, wuerfe)
         self.ref = img
         self.steckt = True
@@ -647,8 +690,74 @@ class Erkennung:
             m = f[1]
         return gefunden
 
+    def _dartlinie(self, roh, m, weiterer):
+        """Laengste durchgehende Linie im Bildunterschied, die zur Kameraperspektive passt: der Dart
+        von der Spitze bis zum Flight, auch wenn ihn andere Darts teilweise verdecken.
+        Rueckgabe: vorderes Ende, Richtung zum Flight, Laenge in Pixeln."""
+        n, lab, st, mitten = cv2.connectedComponentsWithStats(m)
+        if n < 2:
+            return None
+        gross = 1 + int(st[1:, cv2.CC_STAT_AREA].argmax())
+        if st[gross, cv2.CC_STAT_AREA] < (self.DART_MIN if weiterer else 40) * self.px_mm ** 2:
+            return None
+        c = mitten[gross]
+        cm = self.zu_mm([c])[0]
+        weg = cm - self.fuss
+        a, b = self.zu_bild([cm - weg * 0.02, cm + weg * 0.02])
+        grund = math.atan2(b[1] - a[1], b[0] - a[0])
+        # Schattenverdaechtiges (in roh, aber nicht in m) zaehlt weniger: graue Barrels sehen
+        # auf hellen Feldern wie Schatten aus
+        karte = np.minimum(roh, 60).astype(np.float32)
+        karte[m == 0] *= 0.6
+        karte = cv2.blur(karte, (3, 3))
+        t = np.arange(-int(190 * self.px_mm), int(110 * self.px_mm), 1.0)
+        boden = 0.3 * self.schwelle
+
+        def suche(winkel, versatz):
+            w = np.repeat(winkel, len(versatz))
+            o = np.tile(versatz, len(winkel))
+            dx, dy = np.cos(w)[:, None], np.sin(w)[:, None]
+            x = c[0] + dx * t - dy * o[:, None]
+            y = c[1] + dy * t + dx * o[:, None]
+            wert = cv2.remap(karte, np.float32(x), np.float32(y), cv2.INTER_LINEAR)
+            # Verdeckte Stellen kosten wenig, damit die Linie sie ueberbrueckt
+            wert = np.where(wert > boden, np.minimum(wert, 45), -0.15 * self.schwelle)
+            summe = np.cumsum(wert, axis=1)
+            vorher = np.minimum.accumulate(np.c_[np.zeros(len(w), np.float32), summe[:, :-1]], axis=1)
+            teil = summe - vorher
+            i = int(teil.max(axis=1).argmax())
+            e = int(teil[i].argmax())
+            davor = np.r_[0.0, summe[i, :-1]][:e + 1]
+            return w[i], o[i], int(len(davor) - 1 - davor[::-1].argmin()), e
+
+        w, o, _, _ = suche(grund + np.radians(np.arange(-36, 37, 2)), np.arange(-40, 41, 1.5) * self.px_mm)
+        w, o, i, e = suche(w + np.radians(np.arange(-2, 2.1, 0.5)), o + np.arange(-2, 2.1, 0.5))
+        v = np.array([math.cos(w), math.sin(w)])
+        start = c + np.array([-v[1], v[0]]) * o + v * t[i]
+        if weiterer:                              # nur ein Rest des ersten Darts?
+            q = np.float32(start + v * np.arange(0, t[e] - t[i] + 1)[:, None])
+            belegt = cv2.remap(cv2.dilate(m, np.ones((3, 3), np.uint8)), q[:, :1], q[:, 1:], cv2.INTER_NEAREST)
+            if belegt.mean() < 0.6:
+                return None
+        return start, v, float(t[e] - t[i])
+
     def _spitze(self, roh, m, weiterer=False):
         """Spitze des deutlichsten Darts und die Maske ohne ihn."""
+        if np.linalg.norm(self.fuss) > 150:       # seitliche Kamera: Richtung der Darts ist bekannt
+            f = self._dartlinie(roh, m, weiterer)
+            if f is None:
+                return None
+            start, v, lang = f
+            if lang < (70 if weiterer else 18) * self.px_mm:
+                return None
+            ys, xs = np.nonzero(m)
+            ab = np.column_stack([xs, ys]) - start
+            laengs = ab @ v
+            nah = ((np.abs(ab @ [-v[1], v[0]]) < 26 * self.px_mm)
+                   & (laengs > -40 * self.px_mm) & (laengs < lang + 45 * self.px_mm))
+            rest = m.copy()
+            rest[ys[nah], xs[nah]] = 0
+            return self._spitze_verfolgen(roh, start, v), rest
         n, lab, st, _ = cv2.connectedComponentsWithStats(m)
         mind = max(6, 6 * self.px_mm ** 2)
         teile = sorted((i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= mind),
@@ -726,23 +835,56 @@ class Erkennung:
             if abs(v2 @ v) > 0.9:
                 v, p0 = (v2 if v2 @ v > 0 else -v2), p2
                 ende = ((vorn - p0) @ v).min()
-        # Die duenne Stahlspitze hebt sich oft kaum ab: solange weitergehen, wie auf der
-        # Achse mehr passiert als direkt daneben (ein Schatten ist breit, die Spitze schmal)
+        # Verdeckt ein anderer Dart die Mitte, liegt die Spitze als eigenes Stueck weiter vorn
+        ys, xs = np.nonzero(roh > 0.6 * self.schwelle)
+        ab = np.column_stack([xs, ys]) - p0
+        laengs, seite = ab @ v, np.abs(ab @ [-v[1], v[0]])
+        for _ in range(3):
+            vor = laengs[(seite < 4.5 * self.px_mm) & (laengs < ende - 1) & (laengs > ende - 30 * self.px_mm)]
+            if len(vor) < 7 * self.px_mm ** 2:
+                break
+            ende = float(np.percentile(vor, 3))
+        return self._spitze_verfolgen(roh, p0 + v * ende, v), rest
+
+    def _spitze_verfolgen(self, roh, start, v):
+        """Folgt der duennen Stahlspitze vom Barrel bis zum Einstich. Sie ist ein schmaler Strich,
+        in dem sich mehr aendert als links und rechts daneben, und darf leicht neben der Achse des
+        Barrels liegen. v zeigt vom Einstich zum Flight."""
+        halb = max(5, round(4.5 * self.px_mm))          # Suchbreite links und rechts der Achse
         n = np.array([-v[1], v[0]])
-        s = ende + 2
-        letzte, luecke = None, 0
-        while s > ende - 38 * self.px_mm and luecke < 4:
-            s -= 1
-            q = p0 + v * s + np.outer([-4, -1, 0, 1, 4], n)
-            w = cv2.remap(roh, np.float32(q[:, :1]), np.float32(q[:, 1:]), cv2.INTER_LINEAR).ravel()
-            if int(w[1:4].max()) - max(int(w[0]), int(w[4])) > 0.46 * self.schwelle:
-                luecke, letzte = 0, s
-            else:
-                luecke += 1
-        if letzte is not None:
-            ende = min(ende, letzte)
-        ende += 1.5        # Weichzeichnen und Maske vergroessern den Dart um gut einen Pixel
-        return p0 + v * ende, rest
+        weit, zurueck = int(42 * self.px_mm), int(20 * self.px_mm)
+        s = np.arange(-zurueck, weit)
+        o = np.arange(-halb - 4, halb + 5)
+        q = start - v * s[:, None, None] + n * o[None, :, None]
+        prof = cv2.remap(roh, np.float32(q[..., 0]), np.float32(q[..., 1]), cv2.INTER_LINEAR).astype(np.float32)
+        prof = cv2.blur(prof, (1, 3))
+        mitte = cv2.blur(prof, (3, 1))[:, 4:-4]
+        strich = mitte - np.maximum(prof[:, :-8], prof[:, 8:])   # Kontrast zu beiden Seiten
+        schwelle = max(3.0, 0.25 * self.schwelle)
+        # Beste gerade Linie: seitlicher Versatz und Neigung frei, Ende dort, wo die Summe am groessten ist
+        guete = np.clip(strich - schwelle, -schwelle, 2 * schwelle)
+        i = np.arange(len(s))
+        beste = (0.0, 0, 0, 0)
+        for neigung in np.linspace(-0.14, 0.14, 15):
+            for versatz in range(-halb, halb + 1):
+                j = np.rint(versatz + neigung * s).astype(int) + halb
+                drin = (j >= 0) & (j < guete.shape[1])
+                summe = np.cumsum(np.where(drin, guete[i, np.clip(j, 0, guete.shape[1] - 1)], -schwelle))
+                # Anfang frei: groesste Teilsumme, die am Einstich endet
+                teil = summe - np.minimum.accumulate(np.r_[0.0, summe[:-1]])
+                k = int(teil.argmax())
+                wert = float(teil[k]) - 0.4 * schwelle * abs(versatz)
+                if wert > beste[0]:
+                    beste = (wert, k, versatz, neigung)
+        wert, k, versatz, neigung = beste
+        if wert < 6 * self.px_mm * schwelle:
+            return start + v * 1.5
+        j = np.clip(np.rint(versatz + neigung * s).astype(int) + halb, 0, guete.shape[1] - 1)
+        # Ende dort, wo der Strich auf die Haelfte abfaellt (Weichzeichnen verlaengert ihn)
+        kern = np.median(strich[i, j][max(0, k - int(8 * self.px_mm)):max(1, k - 1)])
+        while k > 2 and strich[k, j[k]] < 0.65 * kern:
+            k -= 1
+        return start - v * s[k] + n * (versatz + neigung * s[k])
 
 
 # ---------------------------------------------------------------- Spiel
