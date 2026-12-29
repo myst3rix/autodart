@@ -20,6 +20,7 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -q -r requirements.txt
       - run: python tests/start.py
+      - run: python tests/online.py
 
   erkennung:
     name: Erkennung (Simulation)

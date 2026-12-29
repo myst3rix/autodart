@@ -10,22 +10,31 @@ verbunden, holt sich das Programm neue Versionen selbst und startet dann neu.
 Danach oeffnet sich die Live-Seite am PC. Dort den QR-Code mit dem Handy scannen.
 Handy und PC muessen im selben WLAN sein. Alle Daten bleiben auf dem PC
 (autodart_daten.json neben diesem Skript).
+
+Online spielen: Auf der Live-Seite "Online spielen" druecken und den QR-Code oder Link dem
+Freund schicken. Er braucht nur einen Browser; seine Kamera wertet dieser PC mit aus.
 """
 import asyncio
 import csv
 import datetime as dt
 import functools
+import hashlib
+import hmac
 import io
 import ipaddress
 import json
 import math
 import os
+import platform
+import re
+import secrets
 import socket
 import ssl
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -365,7 +374,8 @@ class Erkennung:
     RUHIGE_BILDER = 3      # so viele ruhige Bilder, bevor ausgewertet wird
     DART_MIN, DART_MAX = 110, 7000   # Flaeche in mm2 der Scheibenebene
 
-    def __init__(self):
+    def __init__(self, datei=None):
+        self.datei = datei     # hier wird die Ausrichtung gemerkt
         self.lock = threading.RLock()
         self.nachsehen = False
         self.gestoert = 0
@@ -406,7 +416,8 @@ class Erkennung:
             self.fuss = self._kamera_fusspunkt(w, h)
             self._leeren()
             self.status, self.text = "bereit", "Ausgerichtet - Scheibe wird eingelesen"
-            AUSRICHTUNG.write_text(json.dumps([punkte, w, h]), "utf-8")
+            if self.datei:
+                self.datei.write_text(json.dumps([punkte, w, h]), "utf-8")
 
     def _nachfuehren(self, img):
         """Kamera verrutscht? Scheibe neu suchen, die 20 bleibt in ihrer bisherigen Richtung."""
@@ -932,11 +943,12 @@ class Spiel:
     def leg(self):
         return self.legs[-1]
 
-    def neu(self, spieler, start, doppel):
+    def neu(self, spieler, start, doppel, orte=None):
+        """orte: je Spieler 0 (Scheibe hier) oder 1 (Scheibe des Freundes)."""
         nr = max((l["spiel"] for l in self.legs), default=0) + 1
         self.legs.append({"spiel": nr, "zeit": dt.datetime.now().isoformat(timespec="seconds"),
                           "spieler": spieler, "start": start, "doppel_aus": doppel,
-                          "beginnt": 0, "aufnahmen": []})
+                          "beginnt": 0, "orte": orte or [0] * len(spieler), "aufnahmen": []})
 
     def naechstes_leg(self):
         l = self.leg
@@ -1059,9 +1071,28 @@ class Spiel:
 
 # ---------------------------------------------------------------- Webserver
 spiel = Spiel()
-auge = Erkennung()
-letztes_bild = {"jpg": None, "zeit": 0.0}
+
+
+class Platz:
+    """Eine Scheibe mit ihrer Kamera: 0 steht hier, 1 beim Freund."""
+    def __init__(self, datei=None):
+        self.auge = Erkennung(datei)
+        self.jpg, self.zeit = None, 0.0
+
+    def bild_da(self, jpg):
+        self.jpg, self.zeit = jpg, time.monotonic()
+
+    def kamera(self):
+        an = self.jpg is not None and time.monotonic() - self.zeit < 4
+        return {"an": an, "status": self.auge.status if an else "aus",
+                "text": self.auge.text if an else "Kamera nicht verbunden"}
+
+
+HIER, FREUND = 0, 1
+ORT = web.AppKey("ort", int)
+plaetze = [Platz(AUSRICHTUNG), Platz()]
 zuhoerer = set()
+stand_nr = 0
 LAN_IP = "127.0.0.1"
 VERSION = ""
 
@@ -1077,16 +1108,36 @@ def eigene_ip():
         s.close()
 
 
-def stand():
-    alter = asyncio.get_running_loop().time() - letztes_bild["zeit"]
-    an = letztes_bild["jpg"] is not None and alter < 4
-    return {**spiel.stand(), "version": VERSION, "kamera": {
-        "an": an, "status": auge.status if an else "aus",
-        "text": auge.text if an else "Kamera nicht verbunden",
-        "adresse": f"https://{LAN_IP}:{HTTPS_PORT}/kamera"}}
+def online_spiel():
+    return online.status == "an" and FREUND in spiel.leg.get("orte", [])
+
+
+def ort_von(spieler):
+    """An welcher Scheibe wirft dieser Spieler? Ohne Verbindung immer hier."""
+    return spiel.leg["orte"][spieler] if online_spiel() else HIER
+
+
+def ort_dran():
+    return ort_von(spiel.stand()["dran"])
+
+
+def stand(ort=HIER):
+    s = {"version": VERSION, "kamera": plaetze[ort].kamera(), "gegner_kamera": plaetze[1 - ort].kamera()["an"]}
+    if ort == HIER:
+        s["kamera"]["adresse"] = f"https://{LAN_IP}:{HTTPS_PORT}/kamera"
+        s["online"] = online.stand()
+    else:
+        s["freund"] = online.freund
+        s["wartet"] = not online_spiel()
+        if s["wartet"]:                # laufende Spiele hier gehen den Freund nichts an
+            return s
+    orte = spiel.leg["orte"] if online_spiel() else [HIER] * len(spiel.leg["spieler"])
+    return {**spiel.stand(), **s, "orte": orte}
 
 
 def melden():
+    global stand_nr
+    stand_nr += 1
     s = json.dumps(stand(), ensure_ascii=False)
     for q in zuhoerer:
         if q.full():
@@ -1095,14 +1146,16 @@ def melden():
 
 
 def mitten_drin():
-    """Stecken Darts oder bewegt sich gerade etwas? Dann kein Neustart."""
-    return stand()["kamera"]["an"] and (auge.steckt or auge.ziehen or auge.status == "bewegung")
+    """Stecken Darts, bewegt sich gerade etwas oder laeuft eine Online-Runde? Dann kein Neustart."""
+    auge = plaetze[HIER].auge
+    return online.laeuft() or (plaetze[HIER].kamera()["an"]
+                               and (auge.steckt or auge.ziehen or auge.status == "bewegung"))
 
 
 async def auf_updates_achten(ende):
     while not await asyncio.to_thread(neue_version_da):
         await asyncio.sleep(30)
-    print("Neue Version gefunden, starte neu, sobald keine Darts stecken ...")
+    print("Neue Version gefunden, starte neu, sobald keine Darts stecken und keine Online-Runde laeuft ...")
     while mitten_drin():
         await asyncio.sleep(1)
     ende.set()
@@ -1113,7 +1166,8 @@ async def takt(app):
         alt = None
         while True:
             await asyncio.sleep(1)
-            neu = stand()["kamera"]
+            online.aufraeumen()
+            neu = [p.kamera() for p in plaetze], online.stand()
             if neu != alt:
                 alt = neu
                 melden()
@@ -1168,29 +1222,49 @@ def probe_speichern(probe, H):
     merken({"bild": name, "ergebnis": ergebnis, "H": H.tolist()})
 
 
+def wurf_zaehlt(ort):
+    """Darf an dieser Scheibe gerade geworfen werden?"""
+    if ort_dran() == ort:
+        return True
+    dran = spiel.stand()["dran"]
+    if spiel.fertig() and ort_von((dran + 1) % len(spiel.leg["spieler"])) == ort:
+        spiel.weiter()                 # der andere muss nicht erst seine Darts gezogen haben
+        return True
+    return False
+
+
 async def api_bild(req):
+    ort = req.app[ORT]
+    platz = plaetze[ort]
+    auge = platz.auge
     jpg = await req.read()
-    letztes_bild.update(jpg=jpg, zeit=asyncio.get_running_loop().time())
+    platz.bild_da(jpg)
     vor = (auge.status, auge.text)
     erg = await asyncio.to_thread(auge.bild, jpg)
     probe, auge.probe = auge.probe, None
-    if probe:
+    if probe and ort == HIER:          # Bilder vom Freund werden nicht gespeichert
         await asyncio.to_thread(probe_speichern, probe, auge.H)
-    if erg:
+    mitspielen = ort == HIER or online_spiel()
+    if erg and mitspielen:
         if erg[0] == "wurf":
-            spiel.wurf(erg[1], kamera=True)
-            if spiel.fertig():
-                auge.ziehen_abwarten()
-        else:
+            if wurf_zaehlt(ort):
+                spiel.wurf(erg[1], kamera=True)
+                if spiel.fertig():
+                    auge.ziehen_abwarten()
+        elif ort_dran() == ort:
             spiel.gezogen()
         spiel.speichern()
     if erg or vor != (auge.status, auge.text):
         melden()
-    s = spiel.stand()
-    p = s["spieler"][s["dran"]]
-    return web.json_response({
-        "status": auge.status, "text": auge.text, "name": p["name"], "rest": p["rest"],
-        "darts": [d["name"] for d in s["offen"]["darts"]] if s["offen"] else []})
+    antwort = {"status": auge.status, "text": auge.text, "name": "", "rest": "", "darts": []}
+    if mitspielen:
+        s = spiel.stand()
+        p = s["spieler"][s["dran"]]
+        antwort.update(name=p["name"], rest=p["rest"],
+                       darts=[d["name"] for d in s["offen"]["darts"]] if s["offen"] else [])
+        if ort_dran() != ort and auge.status == "bereit" and s["sieger"] is None and not spiel.fertig():
+            antwort["text"] = f"{p['name']} ist dran. Würfe an dieser Scheibe zählen gerade nicht."
+    return web.json_response(antwort)
 
 
 def suchen(jpg, drehung, punkte):
@@ -1219,7 +1293,7 @@ def suchen(jpg, drehung, punkte):
 async def api_erkennen(req):
     """Sucht die Scheibe im geschickten Bild, ohne etwas zu veraendern."""
     jpg = await req.read()
-    letztes_bild.update(jpg=jpg, zeit=asyncio.get_running_loop().time())
+    plaetze[req.app[ORT]].bild_da(jpg)
     try:
         drehung = int(req.query.get("drehung", 0))
         p = [float(x) for x in req.query["punkte"].split(",")] if "punkte" in req.query else None
@@ -1231,11 +1305,15 @@ async def api_erkennen(req):
 
 async def api_kalibrieren(req):
     b = await req.json()
+    auge = plaetze[req.app[ORT]].auge
     try:
         pts = [[float(x), float(y)] for x, y in b["punkte"]]
         if len(pts) != 4:
             raise ValueError("Es werden genau vier Punkte gebraucht.")
-        auge.kalibrieren(pts, int(b["w"]), int(b["h"]))
+        w, h = int(b["w"]), int(b["h"])
+        if not (0 < w <= 4096 and 0 < h <= 4096):
+            raise ValueError("Ungültige Bildgröße.")
+        auge.kalibrieren(pts, w, h)
     except (KeyError, TypeError, ValueError, cv2.error) as e:
         return web.json_response({"fehler": str(e)}, status=400)
     melden()
@@ -1243,7 +1321,7 @@ async def api_kalibrieren(req):
 
 
 async def api_leer(req):
-    auge.neu_einlesen()
+    plaetze[req.app[ORT]].auge.neu_einlesen()
     return web.json_response({"ok": True})
 
 
@@ -1253,34 +1331,63 @@ async def api_spiel(req):
     start = b.get("start")
     if not namen or start not in (170, 301, 501, 701):
         return web.json_response({"fehler": "Mindestens ein Name und eine gültige Punktzahl."}, status=400)
-    spiel.neu(namen, start, bool(b.get("doppel_aus", True)))
-    auge.ziehen_abwarten()
+    orte = [HIER] * len(namen)
+    if b.get("online"):
+        if online.status != "an" or not online.freund:
+            return web.json_response({"fehler": "Es ist noch niemand verbunden."}, status=400)
+        namen.append(online.freund)
+        orte.append(FREUND)
+    spiel.neu(namen, start, bool(b.get("doppel_aus", True)), orte)
+    for p in plaetze:
+        p.auge.ziehen_abwarten()
     spiel.speichern()
     melden()
     return web.json_response({"ok": True})
 
 
+def gast_darf(typ):
+    """Der Freund darf nur seine eigenen Wuerfe aendern."""
+    if not online_spiel():
+        return False
+    if typ == "leg":
+        return True
+    if typ == "zurueck":
+        mit_darts = [a for a in spiel.leg["aufnahmen"][-2:] if a["darts"]]
+        return bool(mit_darts) and ort_von(mit_darts[-1]["spieler"]) == FREUND
+    return ort_dran() == FREUND
+
+
 async def api_aktion(req):
     b = await req.json()
     typ = b.get("typ")
+    if req.app[ORT] == FREUND and not gast_darf(typ):
+        return web.json_response({"fehler": "Du bist gerade nicht dran."}, status=403)
+    ort = ort_dran()
     if typ in ("wurf", "korrektur"):
-        d = werten(float(b["x"]), float(b["y"]))
+        x, y = float(b["x"]), float(b["y"])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            return web.json_response({"fehler": "Ungültige Position"}, status=400)
+        d = werten(x, y)
         if typ == "wurf":
             spiel.wurf(d)
-            merken({"nachgetragen": d})
+            notiz = {"nachgetragen": d}
         else:
             spiel.korrektur(int(b["i"]), d)
-            merken({"korrektur": int(b["i"]), "richtig": d})
-        auge.ziehen_abwarten(spiel.fertig())
+            notiz = {"korrektur": int(b["i"]), "richtig": d}
+        if ort == HIER:
+            merken(notiz)
+        plaetze[ort_dran()].auge.ziehen_abwarten(spiel.fertig())
     elif typ == "weiter":
         spiel.weiter()
-        auge.ziehen_abwarten()
+        plaetze[ort].auge.ziehen_abwarten()
     elif typ == "zurueck":
         spiel.zurueck()
-        auge.ziehen_abwarten(spiel.fertig())
+        plaetze[ort_dran()].auge.ziehen_abwarten(spiel.fertig())
     elif typ == "leg":
-        spiel.naechstes_leg()
-        auge.ziehen_abwarten()
+        if spiel.stand()["sieger"] is not None:     # sonst zaehlt ein Doppelklick von beiden zweimal
+            spiel.naechstes_leg()
+            for p in plaetze:
+                p.auge.ziehen_abwarten()
     else:
         return web.json_response({"fehler": "Unbekannte Aktion"}, status=400)
     spiel.speichern()
@@ -1289,21 +1396,220 @@ async def api_aktion(req):
 
 
 async def bild_jpg(req):
-    if letztes_bild["jpg"] is None:
+    jpg = plaetze[req.app[ORT]].jpg
+    if jpg is None:
         return web.Response(status=404)
-    return web.Response(body=letztes_bild["jpg"], content_type="image/jpeg",
+    return web.Response(body=jpg, content_type="image/jpeg",
                         headers={"Cache-Control": "no-store"})
 
 
 async def qr_svg(req):
-    img = qrcode.make(f"https://{LAN_IP}:{HTTPS_PORT}/kamera", border=2,
+    ziel = f"https://{LAN_IP}:{HTTPS_PORT}/kamera"
+    if req.app[ORT] == FREUND:
+        ziel = online.link + "kamera"
+    elif "online" in req.query:
+        if not online.link:
+            return web.Response(status=404)
+        ziel = online.link
+    img = qrcode.make(ziel, border=2,
                       image_factory=qrcode.image.svg.SvgPathImage)
-    return web.Response(body=img.to_string(), content_type="image/svg+xml")
+    return web.Response(body=img.to_string(), content_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 async def export_csv(req):
     return web.Response(body=("\ufeff" + spiel.als_csv()).encode(), content_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="autodart.csv"'})
+
+
+# ---------------------------------------------------------------- Online spielen
+# Ein kostenloser Tunnel von Cloudflare (ohne Konto) macht einen eigenen kleinen Webserver fuer den
+# Freund im Internet erreichbar. Nur dessen Seiten sind dort zu sehen, und nur mit dem geheimen Link.
+# Feste Version mit Pruefsumme, damit nie etwas anderes ausgefuehrt wird.
+CLOUDFLARED = "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-"
+CLOUDFLARED_SUMME = {
+    "windows-amd64.exe": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
+    "linux-amd64": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"}
+ONLINE_PAUSE = 30 * 60                 # so lange ohne Freund, dann wird die Verbindung beendet
+
+
+def cloudflared():
+    """Pfad zum Tunnelprogramm; wird beim ersten Mal geladen (etwa 55 MB)."""
+    art = {"Windows": "windows-amd64.exe", "Linux": "linux-amd64"}.get(platform.system())
+    if art is None or (art == "linux-amd64" and platform.machine() != "x86_64"):
+        raise ValueError("Online spielen geht bisher nur, wenn AutoDart unter Windows läuft.")
+    ordner = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "AutoDart"
+    ziel, summe = ordner / f"cloudflared-{art}", CLOUDFLARED_SUMME[art]
+    if ziel.exists() and hashlib.sha256(ziel.read_bytes()).hexdigest() == summe:
+        return str(ziel)
+    with urllib.request.urlopen(CLOUDFLARED + art, timeout=60) as r:
+        daten = r.read()
+    if hashlib.sha256(daten).hexdigest() != summe:
+        raise ValueError("Das Tunnelprogramm wurde beschädigt geladen. Bitte noch einmal versuchen.")
+    ordner.mkdir(parents=True, exist_ok=True)
+    tmp = ziel.with_suffix(".tmp")
+    tmp.write_bytes(daten)
+    tmp.chmod(0o755)
+    tmp.replace(ziel)
+    return str(ziel)
+
+
+def tunnel_befehl(port):
+    return [cloudflared(), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"]
+
+
+class Online:
+    def __init__(self):
+        self.aufgabe = None
+        self._zuruecksetzen()
+
+    def _zuruecksetzen(self, status="aus", text=""):
+        self.status, self.text = status, text
+        self.link = self.freund = self.code = ""
+        self.kontakt = 0.0             # letztes Lebenszeichen vom Freund
+
+    def laeuft(self):
+        return self.status not in ("aus", "fehler")
+
+    def da(self):
+        return bool(self.freund) and time.monotonic() - self.kontakt < 30
+
+    def stand(self):
+        return {"status": self.status, "text": self.text, "link": self.link,
+                "freund": self.freund, "da": self.da()}
+
+    def start(self):
+        if self.aufgabe is None or self.aufgabe.done():
+            self._zuruecksetzen("laden", "Verbindung wird vorbereitet. Beim ersten Mal dauert das etwas länger ...")
+            self.code = secrets.token_urlsafe(16)
+            self.kontakt = time.monotonic()
+            plaetze[FREUND] = Platz()
+            self.aufgabe = asyncio.create_task(self._lauf())
+            melden()
+
+    async def stop(self):
+        self._zuruecksetzen()          # Link sofort ungueltig, Aufraeumen dauert einen Moment
+        melden()
+        if self.aufgabe:
+            self.aufgabe.cancel()
+            await asyncio.gather(self.aufgabe, return_exceptions=True)
+            self.aufgabe = None
+        plaetze[FREUND] = Platz()
+
+    def aufraeumen(self):
+        """Vergessene Verbindung schliessen, damit der Link nicht ewig offen steht."""
+        if self.status == "an" and time.monotonic() - self.kontakt > ONLINE_PAUSE:
+            self.kontakt = time.monotonic()
+            self.beenden = asyncio.create_task(self._schluss())
+
+    async def _schluss(self):
+        await self.stop()
+        melden()
+
+    async def _lauf(self):
+        runner = proc = None
+        fehler = "Die Verbindung wurde unterbrochen."
+        try:
+            runner = web.AppRunner(gast_app_bauen(), access_log=None, shutdown_timeout=1)
+            await runner.setup()
+            await web.TCPSite(runner, "127.0.0.1", 0).start()
+            befehl = await asyncio.to_thread(tunnel_befehl, runner.addresses[0][1])
+            proc = await asyncio.create_subprocess_exec(
+                *befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            adresse = await asyncio.wait_for(self._adresse(proc.stderr), 60)
+            self.link = f"{adresse}/f/{self.code}/"
+            self.status, self.text = "an", "Schick deinem Freund den QR-Code oder den Link."
+            melden()
+            while await proc.stderr.readline():
+                pass
+        except asyncio.TimeoutError:
+            fehler = "Der Tunnel antwortet nicht. Bitte später noch einmal versuchen."
+        except OSError as e:
+            fehler = f"Keine Verbindung möglich. Hat dieser PC Internet? ({e})"
+        except ValueError as e:
+            fehler = str(e)
+        finally:
+            if proc and proc.returncode is None:
+                proc.terminate()
+                await proc.wait()
+            if runner:
+                await runner.cleanup()
+        self._zuruecksetzen("fehler", fehler)
+        melden()
+
+    @staticmethod
+    async def _adresse(ausgabe):
+        adresse = None
+        while True:
+            zeile = (await ausgabe.readline()).decode("utf-8", "replace")
+            if not zeile:
+                raise ValueError("Der Tunnel ließ sich nicht starten. Bitte später noch einmal versuchen.")
+            m = re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", zeile)
+            adresse = m.group() if m else adresse
+            if adresse and "Registered tunnel connection" in zeile:
+                return adresse
+
+
+online = Online()
+
+
+async def api_online(req):
+    if (await req.json()).get("an"):
+        online.start()
+    else:
+        await online.stop()
+        melden()
+    return web.json_response({"ok": True})
+
+
+async def api_beitreten(req):
+    name = str((await req.json()).get("name", "")).strip()[:24]
+    if not name:
+        return web.json_response({"fehler": "Bitte einen Namen eingeben."}, status=400)
+    online.freund = name
+    melden()
+    return web.json_response({"ok": True})
+
+
+async def gast_stand(req):
+    """Antwortet, sobald sich etwas aendert, spaetestens nach 15 Sekunden."""
+    if req.query.get("nr") == str(stand_nr):
+        q = asyncio.Queue(maxsize=5)
+        zuhoerer.add(q)
+        try:
+            await asyncio.wait_for(q.get(), 15)
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            zuhoerer.discard(q)
+    return web.json_response({**stand(FREUND), "nr": stand_nr})
+
+
+@web.middleware
+async def nur_mit_code(req, handler):
+    code = req.match_info.get("code", "")
+    if not online.code or not hmac.compare_digest(code.encode(), online.code.encode()):
+        raise web.HTTPNotFound()
+    if req.method == "POST" or req.path.endswith("/stand"):    # nicht bei Linkvorschauen in Chats
+        online.kontakt = time.monotonic()
+    r = await handler(req)
+    r.headers["Referrer-Policy"] = "no-referrer"
+    r.headers["X-Robots-Tag"] = "noindex"
+    return r
+
+
+def gast_app_bauen():
+    """Eigener Webserver fuer den Freund: Spielstand, seine Kamera, seine Wuerfe - sonst nichts."""
+    app = web.Application(client_max_size=4 * 1024 * 1024, middlewares=[nur_mit_code])
+    app[ORT] = FREUND
+    f = "/f/{code}"
+    app.add_routes([
+        web.get(f + "/", seite(LIVE.replace("const GAST=false", "const GAST=true"))),
+        web.get(f + "/kamera", seite(KAMERA)), web.get(f + "/stand", gast_stand),
+        web.get(f + "/bild.jpg", bild_jpg), web.get(f + "/qr.svg", qr_svg),
+        web.post(f + "/api/beitreten", api_beitreten), web.post(f + "/api/aktion", api_aktion),
+        web.post(f + "/api/bild", api_bild), web.post(f + "/api/erkennen", api_erkennen),
+        web.post(f + "/api/kalibrieren", api_kalibrieren), web.post(f + "/api/leer", api_leer)])
+    return app
 
 
 def zertifikat():
@@ -1370,6 +1676,8 @@ h1{font-size:20px;margin:0 auto 0 0}h2{font-size:16px;margin:24px 0 8px}
 #cam{width:100%;border-radius:10px;display:block;background:#000}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--linie)}
 th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
+#board.weg{display:none}#empfang{max-width:480px;margin:24px auto 0;padding:0 16px}#empfang label{display:block;margin-bottom:14px}#empfang input{width:100%;margin-top:4px}
+#oqr{width:min(260px,100%);background:#fff;border-radius:8px;display:block;margin:0 auto 12px}a{color:var(--creme)}
 #koppeln{display:flex;gap:16px;align-items:center;background:var(--flaeche);border-radius:10px;padding:14px}
 #koppeln img{width:132px;background:#fff;border-radius:6px;flex:none}#koppeln p{margin:0 0 6px;overflow-wrap:anywhere}
 dialog{background:var(--grund);color:inherit;border:1px solid var(--linie);border-radius:12px;padding:22px;width:min(440px,92vw)}
@@ -1380,8 +1688,12 @@ dialog input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:m
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
 </style></head><body>
 <header><h1>AutoDart</h1><span id="kstat" role="status"></span>
-<button id="neu">Neues Spiel</button><button id="csv">Würfe als CSV</button></header>
-<main><section>
+<button id="online">Online spielen</button><button id="neu">Neues Spiel</button><button id="csv">Würfe als CSV</button></header>
+<section id="empfang" hidden><h2>Einladung zum Darts</h2>
+<form id="beitritt"><p>Wirf an deiner eigenen Scheibe. Beide sehen denselben Spielstand.</p>
+<label>Dein Name<input id="gastname" maxlength="24" autocomplete="nickname" required></label><button class="haupt">Mitspielen</button></form>
+<p id="warten" role="status" hidden></p></section>
+<main><section id="spielfeld">
 <div id="spieler"></div>
 <div id="aufnahme" class="zahl"></div>
 <div id="hinweis" aria-live="polite"></div>
@@ -1392,19 +1704,28 @@ dialog input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:m
 </section><section>
 <svg id="board" viewBox="-205 -205 410 410" role="img" aria-label="Dartscheibe, antippen um einen Wurf einzutragen"></svg>
 <h2>Kamera</h2>
-<div id="koppeln"><img src="/qr.svg" alt="QR-Code für die Kameraseite"><div><p>Mit dem Handy scannen (gleiches WLAN).</p>
-<p id="adr"></p><p style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
+<div id="koppeln"><img src="qr.svg" alt="QR-Code für die Kameraseite"><div><p id="scan">Mit dem Handy scannen (gleiches WLAN).</p>
+<p><a id="hierkamera" href="kamera" hidden>Kamera auf diesem Gerät öffnen</a></p>
+<p id="adr"></p><p id="warnung" style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
 <img id="cam" alt="Livebild der Handykamera" hidden>
 </section></main>
+<dialog id="odlg"><h2 style="margin-top:0">Online spielen</h2>
+<p id="otext" role="status"></p>
+<div id="einladung" hidden><img id="oqr" alt="QR-Code zum Mitspielen"><p>Dein Freund scannt den Code oder öffnet den Link. Er braucht nur ein Handy und seine eigene Scheibe.</p>
+<label>Link<input id="olink" readonly></label></div>
+<div class="knoepfe"><button class="haupt" id="ospiel" hidden>Spiel einrichten</button><button id="okopie" hidden>Link kopieren</button>
+<button class="haupt" id="onochmal" hidden>Noch einmal versuchen</button><button id="oende" hidden>Verbindung beenden</button><button id="ozu">Schließen</button></div></dialog>
 <dialog id="dlg"><form method="dialog"><h2 style="margin-top:0">Neues Spiel</h2>
 <label>Spieler, durch Komma getrennt<input id="namen"></label>
 <label>Punkte<select id="start"><option>301</option><option selected>501</option><option>701</option><option>170</option></select></label>
 <label><input type="checkbox" id="dopp" checked> Mit Doppel beenden</label>
+<label id="ozeile" hidden><input type="checkbox" id="mitfreund"> <span id="ofreund"></span></label>
 <div class="knoepfe"><button class="haupt" id="los" value="ok">Spiel starten</button><button value="nein" formnovalidate>Abbrechen</button></div></form></dialog>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const GAST=false;
 let S=null,wahl=null;
-const api=(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+const api=(p,b)=>fetch('api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
 const pol=(g,r)=>{const w=g*Math.PI/180;return[(r*Math.sin(w)).toFixed(2),(-r*Math.cos(w)).toFixed(2)]};
 const seg=(i,a,b,f)=>{const g=i*18-9,h=g+18;return `<path d="M${pol(g,a)}A${a} ${a} 0 0 1 ${pol(h,a)}L${pol(h,b)}A${b} ${b} 0 0 0 ${pol(g,b)}Z" fill="${f}" stroke="#8d8f88" stroke-width=".7"/>`};
@@ -1414,35 +1735,68 @@ b+=seg(i,15.9,99,g)+seg(i,99,107,f)+seg(i,107,162,g)+seg(i,162,170,f);
 const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f0e4c9" font-size="20" text-anchor="middle" dominant-baseline="central" font-family="Bahnschrift,Arial Narrow,sans-serif">${z}</text>`});
 b+='<circle r="15.9" fill="#23834f" stroke="#8d8f88" stroke-width=".7"/><circle r="6.35" fill="#cf3a32" stroke="#8d8f88" stroke-width=".7"/><g id="treffer"></g>';
 $('board').innerHTML=b;
-$('board').onclick=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());
+const darf=()=>!GAST||S&&!S.wartet&&S.orte[S.dran]==1;
+$('board').onclick=e=>{if(!darf())return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());
  if(wahl!=null){api('aktion',{typ:'korrektur',i:wahl,x:p.x,y:p.y});wahl=null}else api('aktion',{typ:'wurf',x:p.x,y:p.y})};
 $('null').onclick=()=>{api('aktion',wahl!=null?{typ:'korrektur',i:wahl,x:0,y:200}:{typ:'wurf',x:0,y:200});wahl=null};
 for(const t of['weiter','zurueck','leg'])$(t).onclick=()=>{wahl=null;api('aktion',{typ:t})};
-$('csv').onclick=()=>{location.href='/export.csv'};
-$('neu').onclick=()=>{$('namen').value=S.spieler.map(s=>s.name).join(', ');$('start').value=S.start;$('dopp').checked=S.doppel_aus;$('dlg').showModal()};
+$('csv').onclick=()=>{location.href='export.csv'};
+const verbunden=()=>!GAST&&S.online.status=='an'&&S.online.freund;
+$('neu').onclick=()=>{const f=verbunden(),schon=S.orte.includes(1),hier=S.spieler.filter((p,i)=>S.orte[i]==0).map(p=>p.name);
+ $('ozeile').hidden=!f;$('mitfreund').checked=!!f;$('ofreund').textContent=f?`Online gegen ${f}`:'';
+ $('namen').value=(f&&!schon?hier.slice(0,1):hier).join(', ');$('start').value=S.start;$('dopp').checked=S.doppel_aus;$('dlg').showModal()};
 $('los').onclick=e=>{const n=$('namen').value.split(',').map(s=>s.trim()).filter(Boolean);
  if(!n.length){e.preventDefault();$('namen').focus();return}
- api('spiel',{spieler:n,start:+$('start').value,doppel_aus:$('dopp').checked})};
-function zeigen(){
+ api('spiel',{spieler:n,start:+$('start').value,doppel_aus:$('dopp').checked,online:!!verbunden()&&$('mitfreund').checked})};
+/* Online spielen */
+$('online').onclick=()=>{if(['aus','fehler'].includes(S.online.status))api('online',{an:true});$('odlg').showModal()};
+$('onochmal').onclick=()=>api('online',{an:true});
+$('oende').onclick=()=>{api('online',{an:false});$('odlg').close()};
+$('ozu').onclick=()=>$('odlg').close();
+$('ospiel').onclick=()=>{$('odlg').close();$('neu').onclick()};
+$('okopie').onclick=async()=>{$('olink').select();try{await navigator.clipboard.writeText($('olink').value)}catch(e){document.execCommand('copy')}
+ $('okopie').textContent='Kopiert';setTimeout(()=>$('okopie').textContent='Link kopieren',2000)};
+function onlineZeigen(){const o=S.online,an=o.status=='an';
+ $('online').textContent=!an?'Online spielen':!o.freund?'Online: warte auf Freund':o.da?`Online: ${o.freund}`:`Online: ${o.freund} ist weg`;
+ $('otext').textContent=an&&o.freund?(o.da?`${o.freund} ist verbunden${S.gegner_kamera?', die Kamera läuft':', die Kamera ist noch aus'}.`:`${o.freund} ist gerade nicht erreichbar. Über denselben Link geht es weiter.`):o.text;
+ $('einladung').hidden=!an;$('okopie').hidden=!an;$('ospiel').hidden=!(an&&o.freund);$('onochmal').hidden=o.status!='fehler';$('oende').hidden=['aus','fehler'].includes(o.status);
+ if($('olink').value!=o.link){$('olink').value=o.link;if(o.link)$('oqr').src='qr.svg?online&'+Date.now()}}
+$('beitritt').onsubmit=async e=>{e.preventDefault();const n=$('gastname').value.trim();if(!n)return;
+ try{localStorage.autodartName=n}catch(e){}
+ await api('beitreten',{name:n})};
+function empfang(){const da=!!S.freund,w=S.wartet;$('empfang').hidden=da&&!w;$('beitritt').hidden=da;$('warten').hidden=!da;
+ $('warten').textContent=`Du bist dabei, ${S.freund}. Richte schon deine Kamera ein. Gleich startet das Spiel.`;
+ $('spielfeld').hidden=!da||w;document.querySelector('main').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
+if(GAST){for(const i of['online','neu','csv','adr','warnung'])$(i).hidden=true;$('hierkamera').hidden=false;
+ $('scan').textContent='Mit dem Handy scannen, das auf deine Scheibe schaut.';
+ try{$('gastname').value=localStorage.autodartName||''}catch(e){}}
+function kameraZeigen(){const k=S.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
+ $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
+function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen();
  const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
  $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'sp'+(i==s.dran?' dran':''));
-  e.append(el('b',p.name),el('div',p.rest,'rest zahl'),el('small',`Schnitt ${p.schnitt==null?'–':p.schnitt.toFixed(1).replace('.',',')} · höchste ${p.hoechste} · Legs ${p.legs}`));return e}));
- $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',d[i]?d[i].name:'–',wahl==i?'wahl':'');k.disabled=!d[i];
+  e.append(el('b',p.name),el('div',p.rest,'rest zahl'),el('small',`Schnitt ${p.schnitt==null?'–':p.schnitt.toFixed(1).replace('.',',')} · höchste ${p.hoechste} · Legs ${p.legs}`));
+  if(s.orte.includes(1))e.append(el('small',s.orte[i]==(GAST?1:0)?'an dieser Scheibe':GAST||s.online.da?'online'+(s.gegner_kamera?'':', Kamera aus'):'online, nicht erreichbar'));return e}));
+ $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',d[i]?d[i].name:'–',wahl==i?'wahl':'');k.disabled=!d[i]||!darf();
   k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
   k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),el('div',o?(o.bust?'Bust':o.punkte):0));
  $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
   :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das Leg!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
+  :GAST&&!darf()?`${s.spieler[s.dran].name} ist dran.`
   :s.finish?'Finish: '+s.finish.join('  '):'';
- $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('null').disabled=s.sieger!=null&&wahl==null;
+ $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('null').disabled=!darf()||s.sieger!=null&&wahl==null;$('weiter').disabled=!darf();
  $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}
   return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');
- $('verlauf').replaceChildren(...s.verlauf.map(z=>{const r=el('tr');r.append(el('td',s.spieler[z.spieler].name),el('td',z.darts.map(x=>x.name).join('  ')||'–'),el('td',z.bust?'Bust':z.punkte,'r zahl'),el('td',z.rest,'r zahl'));return r}));
- const k=s.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse;
- $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
-const q=new EventSource('/events');q.onmessage=e=>{const n=JSON.parse(e.data);if(S&&S.version!=n.version)return location.reload();S=n;zeigen()};
-q.onerror=()=>{$('kstat').textContent='Verbindung zum Programm getrennt';$('kstat').className=''};
-setInterval(()=>{if(S&&S.kamera.an)$('cam').src='/bild.jpg?'+Date.now()},500);
+ $('verlauf').replaceChildren(...s.verlauf.map(z=>{const r=el('tr');r.append(el('td',s.spieler[z.spieler].name),el('td',z.darts.map(x=>x.name).join('  ')||'–'),el('td',z.bust?'Bust':z.punkte,'r zahl'),el('td',z.rest,'r zahl'));return r}))}
+const neuerStand=n=>{if(S&&S.version!=n.version)return location.reload();S=n;zeigen()};
+const getrennt=t=>{$('kstat').textContent=t;$('kstat').className=''};
+if(!GAST){const q=new EventSource('events');q.onmessage=e=>neuerStand(JSON.parse(e.data));
+ q.onerror=()=>getrennt('Verbindung zum Programm getrennt')}
+/* Der Tunnel kann keinen Dauerstrom (EventSource), deshalb fragt der Freund nach */
+else(async()=>{let nr=-1;for(;;){try{const a=await fetch('stand?nr='+nr,{cache:'no-store'});if(!a.ok)throw 0;const j=await a.json();nr=j.nr;neuerStand(j)}
+ catch(e){nr=-1;getrennt('Keine Verbindung. Ist die Runde beendet?');await new Promise(r=>setTimeout(r,3000))}}})();
+setInterval(()=>{if(S&&S.kamera.an&&!document.hidden)$('cam').src='bild.jpg?'+Date.now()},GAST?2000:500);
 </script></body></html>"""
 
 KAMERA = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
@@ -1466,7 +1820,7 @@ const $=i=>document.getElementById(i),v=$('v'),c=$('c'),g=c.getContext('2d'),NAM
 ORT=['oben','rechts','unten','links'];
 let modus='aus',pts=[],akt=null,raster=null,rasterBis=0,standbild=null,roh=document.createElement('canvas');
 let zoom=1,dig=1,hw=1,cx=.5,cy=.5,spur=null,kann=null,fund=null,stand=0,drehung=0;
-const api=(p,b,t)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':t||'application/json'},body:t?b:JSON.stringify(b)});
+const api=(p,b,t)=>fetch('api/'+p,{method:'POST',headers:{'Content-Type':t||'application/json'},body:t?b:JSON.stringify(b)});
 const warte=ms=>new Promise(r=>setTimeout(r,ms)),klemm=(x,a,b)=>Math.min(b,Math.max(a,x));
 const jpeg=()=>new Promise(r=>{ausschnitt(roh.getContext('2d'),roh.width,roh.height);roh.toBlob(r,'image/jpeg',.85)});
 const zeige=(...ids)=>['passt','ok','dreh','hand','kal','leer','zoomzeile'].forEach(i=>$(i).hidden=!ids.includes(i));
@@ -1552,7 +1906,7 @@ function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
 async function schleife(){for(;;){await warte(130);if(document.hidden||!roh.width||!v.videoWidth)continue;
  try{if(modus=='suche')await sucheEinmal();
  else if(modus=='lauf'){const j=await(await api('bild',await jpeg(),'image/jpeg')).json();
-  if(modus=='lauf'){$('text').textContent=j.text;$('stand').textContent=`${j.name}: ${j.rest}   ${j.darts.join('  ')}`}}
+  if(modus=='lauf'){$('text').textContent=j.text;$('stand').textContent=j.name?`${j.name}: ${j.rest}   ${j.darts.join('  ')}`:''}}
  }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await warte(1000)}}}
 </script></body></html>"""
 
@@ -1565,13 +1919,14 @@ def seite(html):
 
 def app_bauen():
     app = web.Application(client_max_size=8 * 1024 * 1024)
+    app[ORT] = HIER
     app.cleanup_ctx.append(takt)
     app.add_routes([
         web.get("/", seite(LIVE)), web.get("/kamera", seite(KAMERA)), web.get("/events", events),
         web.get("/bild.jpg", bild_jpg), web.get("/qr.svg", qr_svg), web.get("/export.csv", export_csv),
         web.post("/api/bild", api_bild), web.post("/api/kalibrieren", api_kalibrieren),
         web.post("/api/leer", api_leer), web.post("/api/erkennen", api_erkennen), web.post("/api/spiel", api_spiel),
-        web.post("/api/aktion", api_aktion)])
+        web.post("/api/aktion", api_aktion), web.post("/api/online", api_online)])
     return app
 
 
@@ -1581,7 +1936,7 @@ async def haupt():
     VERSION = git("rev-parse", "--short", "HEAD") or "lokal"
     if "--weiter" in sys.argv and AUSRICHTUNG.exists():
         try:                           # nach einem Update ohne neues Ausrichten weitermachen
-            auge.kalibrieren(*json.loads(AUSRICHTUNG.read_text("utf-8")))
+            plaetze[HIER].auge.kalibrieren(*json.loads(AUSRICHTUNG.read_text("utf-8")))
         except (ValueError, TypeError, cv2.error):
             pass
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -1604,6 +1959,7 @@ async def haupt():
     finally:
         if waechter_aufgabe:
             waechter_aufgabe.cancel()
+        await online.stop()
         await runner.cleanup()
     return NEUSTART
 
