@@ -160,6 +160,9 @@ async def runde():
 
 
 if __name__ == "__main__":
+    if "--laden" in sys.argv:          # nur pruefen, ob sich das Tunnelprogramm laden laesst
+        print("Geladen:", A.cloudflared())
+        sys.exit()
     with tempfile.TemporaryDirectory() as t:
         vorbereiten(Path(t))
         asyncio.run(runde())
