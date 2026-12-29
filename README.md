@@ -16,6 +16,17 @@ Scheibe das Bild füllt. Sie wird automatisch erkannt: Liegt das Raster auf den 
 Zahlen, „Raster passt“ drücken. Verrutscht die Kamera später bei leerer Scheibe, richtet sich das
 Programm selbst neu aus.
 
+## Online spielen
+
+Auf der Live-Seite „Online spielen“ drücken und den QR-Code oder Link an einen Freund schicken. Er öffnet ihn im
+Browser, gibt seinen Namen ein und richtet sein Handy auf seine eigene Scheibe. Installieren muss er nichts: Dein PC
+wertet beide Kameras aus. Danach „Spiel einrichten“ drücken.
+
+Die Verbindung läuft über einen kostenlosen Tunnel von Cloudflare (ohne Konto). Das Programm dafür wird beim ersten
+Mal geladen (etwa 55 MB). Der Link gilt nur, bis du die Verbindung beendest, AutoDart schließt oder 30 Minuten
+niemand verbunden war. Wer ihn hat, kann mitspielen, sieht aber nur die Runde und nicht deine Kamera. Bilder
+vom Freund werden nicht gespeichert. Während einer Online-Verbindung wartet AutoDart mit Updates.
+
 ## Aktualisieren
 
 Passiert von selbst: beim Start und alle 30 Sekunden im Betrieb. Neu gestartet wird erst, wenn keine
@@ -28,6 +39,8 @@ Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. 
 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
 Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 Pixel je Wurf.
+
+`py tests/online.py` spielt eine Online-Runde mit zwei künstlichen Kameras, ohne echten Tunnel.
 
 ## Erkennungsprotokoll
 
