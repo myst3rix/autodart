@@ -22,6 +22,8 @@ Auf der Live-Seite „Online spielen“ drücken und den QR-Code oder Link an ei
 Browser, gibt seinen Namen ein und richtet sein Handy auf seine eigene Scheibe. Installieren muss er nichts: Dein PC
 wertet beide Kameras aus. Danach „Spiel einrichten“ drücken.
 
+Der QR-Code erscheint erst, wenn der Link wirklich erreichbar ist. Cloudflare braucht dafür manchmal über 20 Minuten.
+
 Die Verbindung läuft über einen kostenlosen Tunnel von Cloudflare (ohne Konto). Das Programm dafür wird beim ersten
 Mal geladen (etwa 55 MB). Der Link gilt nur, bis du die Verbindung beendest, AutoDart schließt oder 30 Minuten
 niemand verbunden war. Wer ihn hat, kann mitspielen, sieht aber nur die Runde und nicht deine Kamera. Bilder
