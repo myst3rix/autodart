@@ -27,6 +27,12 @@ def vorbereiten(ordner):
         PORT["gast"] = port
         return [sys.executable, "-c", TUNNEL]
     A.tunnel_befehl = befehl
+    antworten = [False, True]          # der Link ist erst beim zweiten Nachsehen freigeschaltet
+    def bekannt(adresse):
+        assert adresse == "https://bunte-pfeile-test.trycloudflare.com", adresse
+        assert A.online.link == ""     # vorher keinen QR-Code zeigen
+        return antworten.pop(0)
+    A.link_bekannt = bekannt
 
 
 class Seite:
@@ -62,7 +68,7 @@ class Seite:
 
 
 async def warten(bedingung):
-    for _ in range(100):
+    for _ in range(200):
         if bedingung():
             return
         await asyncio.sleep(.1)

@@ -1430,6 +1430,7 @@ CLOUDFLARED = "https://github.com/cloudflare/cloudflared/releases/download/2026.
 CLOUDFLARED_SUMME = {
     "windows-amd64.exe": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
     "linux-amd64": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"}
+FREISCHALTUNG = 30 * 60                # so lange darf Cloudflare brauchen, bis der Link gefunden wird
 ONLINE_PAUSE = 30 * 60                 # so lange ohne Freund, dann wird die Verbindung beendet
 
 
@@ -1444,6 +1445,16 @@ def herunterladen(url):
                                   capture_output=True, check=True).stdout
         except (OSError, subprocess.CalledProcessError):
             raise fehler
+
+
+def link_bekannt(adresse):
+    """Kennt das Internet den neuen Namen schon? Direkt gefragt, denn wer zu frueh ueber den eigenen
+    Router fragt, bekommt danach noch eine Weile "gibt es nicht"."""
+    try:
+        antwort = herunterladen("https://dns.google/resolve?type=A&name=" + adresse.removeprefix("https://"))
+        return bool(json.loads(antwort).get("Answer"))
+    except (OSError, ValueError):
+        return True                    # nicht pruefbar: Link lieber zeigen als ewig warten
 
 
 def cloudflared():
@@ -1529,11 +1540,15 @@ class Online:
             proc = await asyncio.create_subprocess_exec(
                 *befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             adresse = await asyncio.wait_for(self._adresse(proc.stderr), 60)
-            self.link = f"{adresse}/f/{self.code}/"
-            self.status, self.text = "an", "Schick deinem Freund den QR-Code oder den Link."
-            melden()
-            while await proc.stderr.readline():
-                pass
+            ausgabe = asyncio.create_task(self._leerlesen(proc.stderr))
+            if not await self._freigeschaltet(adresse, ausgabe):
+                raise ValueError("Cloudflare hat den Link nicht freigeschaltet. Bitte später noch einmal versuchen.")
+            if not ausgabe.done():
+                self.link = f"{adresse}/f/{self.code}/"
+                self.kontakt = time.monotonic()
+                self.status, self.text = "an", "Schick deinem Freund den QR-Code oder den Link."
+                melden()
+            await ausgabe
         except asyncio.TimeoutError:
             fehler = "Der Tunnel antwortet nicht. Bitte später noch einmal versuchen."
         except OSError as e:
@@ -1548,6 +1563,29 @@ class Online:
                 await runner.cleanup()
         self._zuruecksetzen("fehler", fehler)
         melden()
+
+    @staticmethod
+    async def _leerlesen(ausgabe):
+        """Endet erst, wenn sich das Tunnelprogramm beendet."""
+        while await ausgabe.readline():
+            pass
+
+    async def _freigeschaltet(self, adresse, ausgabe):
+        """Wartet, bis der Link gefunden wird. Cloudflare braucht dafuer Sekunden, manchmal viele Minuten."""
+        beginn = time.monotonic()
+        self.status = "verbinden"
+        while not ausgabe.done():
+            if await asyncio.to_thread(link_bekannt, adresse):
+                return True
+            dauer = time.monotonic() - beginn
+            if dauer > FREISCHALTUNG:
+                return False
+            self.text = ("Cloudflare schaltet deinen Link gerade frei. Das kann über 20 Minuten dauern. "
+                         "Der QR-Code erscheint hier von selbst, lass AutoDart so lange offen."
+                         + (f" Bisher {dauer / 60:.0f} Min." if dauer >= 60 else ""))
+            melden()
+            await asyncio.wait({ausgabe}, timeout=10)
+        return True
 
     @staticmethod
     async def _adresse(ausgabe):
@@ -1770,7 +1808,7 @@ $('ospiel').onclick=()=>{$('odlg').close();$('neu').onclick()};
 $('okopie').onclick=async()=>{$('olink').select();try{await navigator.clipboard.writeText($('olink').value)}catch(e){document.execCommand('copy')}
  $('okopie').textContent='Kopiert';setTimeout(()=>$('okopie').textContent='Link kopieren',2000)};
 function onlineZeigen(){const o=S.online,an=o.status=='an';
- $('online').textContent=!an?'Online spielen':!o.freund?'Online: warte auf Freund':o.da?`Online: ${o.freund}`:`Online: ${o.freund} ist weg`;
+ $('online').textContent=['laden','verbinden'].includes(o.status)?'Online: Link wird vorbereitet':!an?'Online spielen':!o.freund?'Online: warte auf Freund':o.da?`Online: ${o.freund}`:`Online: ${o.freund} ist weg`;
  $('otext').textContent=an&&o.freund?(o.da?`${o.freund} ist verbunden${S.gegner_kamera?', die Kamera läuft':', die Kamera ist noch aus'}.`:`${o.freund} ist gerade nicht erreichbar. Über denselben Link geht es weiter.`):o.text;
  $('einladung').hidden=!an;$('okopie').hidden=!an;$('ospiel').hidden=!(an&&o.freund);$('onochmal').hidden=o.status!='fehler';$('oende').hidden=['aus','fehler'].includes(o.status);
  if($('olink').value!=o.link){$('olink').value=o.link;if(o.link)$('oqr').src='qr.svg?online&'+Date.now()}}
