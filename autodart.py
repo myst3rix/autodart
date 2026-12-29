@@ -86,7 +86,7 @@ def aktualisieren():
 def pakete():
     print("Installiere Pakete ...")
     return subprocess.call([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-                            "opencv-python", "numpy", "aiohttp", "cryptography", "qrcode"]
+                            "opencv-python", "numpy", "aiohttp", "cryptography", "qrcode", "certifi"]
                            if not (ORDNER / "requirements.txt").exists() else
                            [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
                             "-r", str(ORDNER / "requirements.txt")]) == 0
@@ -123,6 +123,7 @@ if __name__ == "__main__" and "--kern" not in sys.argv:
         sys.exit(0)
 
 try:
+    import certifi
     import cv2
     import numpy as np
     import qrcode
@@ -1432,6 +1433,19 @@ CLOUDFLARED_SUMME = {
 ONLINE_PAUSE = 30 * 60                 # so lange ohne Freund, dann wird die Verbindung beendet
 
 
+def herunterladen(url):
+    """Laedt eine Datei. Windows gibt Python manchmal abgelaufene Zertifikate, deshalb eine eigene Liste."""
+    try:
+        with urllib.request.urlopen(url, timeout=60, context=ssl.create_default_context(cafile=certifi.where())) as r:
+            return r.read()
+    except OSError as fehler:          # z.B. Virenscanner mit eigenem Zertifikat: curl prueft wie der Browser
+        try:
+            return subprocess.run(["curl", "-fsSL", "--max-time", "300", url], stdin=subprocess.DEVNULL,
+                                  capture_output=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            raise fehler
+
+
 def cloudflared():
     """Pfad zum Tunnelprogramm; wird beim ersten Mal geladen (etwa 55 MB)."""
     art = {"Windows": "windows-amd64.exe", "Linux": "linux-amd64"}.get(platform.system())
@@ -1441,8 +1455,7 @@ def cloudflared():
     ziel, summe = ordner / f"cloudflared-{art}", CLOUDFLARED_SUMME[art]
     if ziel.exists() and hashlib.sha256(ziel.read_bytes()).hexdigest() == summe:
         return str(ziel)
-    with urllib.request.urlopen(CLOUDFLARED + art, timeout=60) as r:
-        daten = r.read()
+    daten = herunterladen(CLOUDFLARED + art)
     if hashlib.sha256(daten).hexdigest() != summe:
         raise ValueError("Das Tunnelprogramm wurde beschädigt geladen. Bitte noch einmal versuchen.")
     ordner.mkdir(parents=True, exist_ok=True)
@@ -1524,7 +1537,7 @@ class Online:
         except asyncio.TimeoutError:
             fehler = "Der Tunnel antwortet nicht. Bitte später noch einmal versuchen."
         except OSError as e:
-            fehler = f"Keine Verbindung möglich. Hat dieser PC Internet? ({e})"
+            fehler = f"Die Verbindung ließ sich nicht aufbauen. ({e})"
         except ValueError as e:
             fehler = str(e)
         finally:

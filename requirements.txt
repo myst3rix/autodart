@@ -3,3 +3,4 @@ numpy
 aiohttp
 cryptography
 qrcode
+certifi
