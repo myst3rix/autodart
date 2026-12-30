@@ -1242,7 +1242,9 @@ class Spiel:
                 "spiel": l["spiel"], "leg_nr": len(dieses), "start": l["start"], "doppel_aus": l["doppel_aus"],
                 "ziel_legs": l.get("ziel_legs", 0), "ranked": bool(l.get("ranked")), "training": training,
                 "match_sieger": match_sieger, "ende": match_sieger is not None or bool(training and sieger == 0),
-                "begonnen": any(a["darts"] for x in dieses for a in x["aufnahmen"])}
+                # ohne Leg-Ziel ist das Spiel mit dem gewonnenen Leg vorbei, bis jemand das naechste beginnt
+                "weiterspielen": any(a["darts"] for x in dieses for a in x["aufnahmen"])
+                and (sieger is None or bool(l.get("ziel_legs")) and match_sieger is None)}
 
     def als_csv(self):
         out = io.StringIO()
@@ -1978,7 +1980,7 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 .modus>span:last-child{background:#141726b8;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--cyan);font-size:clamp(15px,1.7vw,21px);padding:12px 16px;text-align:center;align-items:center}
 .modus::before{content:"";position:absolute;left:0;top:50%;margin-top:-13px;border:13px solid transparent;border-left-color:var(--pink);border-right:0;transform:translateX(-14px);transition:transform .16s}
 .modus:hover::before,.modus:focus-visible::before{transform:none}.modus:focus-visible{outline-offset:-4px;outline-color:var(--pink)}.modus:hover>span:first-child{background:#fff}
-#fortsetzen{display:flex;width:100%;max-width:1080px;margin-bottom:18px;border-radius:22px;padding:16px 24px;gap:6px 20px;align-items:center;flex-wrap:wrap;text-align:left;background-color:#3b2b86}#fortsetzen b{font-size:21px}#fortsetzen span{color:#e4e8f6}
+#fortsetzen{display:flex;width:fit-content;max-width:100%;margin-bottom:14px;border-radius:22px;padding:8px 18px;gap:12px;background-color:#3b2b86;font-size:16px}#fortsetzen span{color:#e4e8f6;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #startkamera{max-width:560px;margin-top:22px}.leise{margin:22px 8px 0 0;background:#0b0d16b3;color:var(--matt);font-size:15px}
 #einrichten{max-width:1080px;margin-top:14px}#einrichten .tk{display:flex;gap:18px;align-items:center;padding:8px 14px;text-align:left}#einrichten .tk .knopf{padding:8px 14px;font-size:16px}#einrichten h2{margin:0;font-size:clamp(22px,3vw,34px);font-weight:600;padding:0}#einrichten h2:focus{outline:0}
 .brett{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:32px;padding:26px;background:#141726;border-radius:0 0 8px 8px}
@@ -2166,7 +2168,7 @@ function onlineZeigen(){const o=S.online,an=o.status=='an',aus=['aus','fehler'].
  $('einladung').hidden=$('okopie').hidden=!an;$('onochmal').hidden=!aus;$('onochmal').textContent=o.status=='fehler'?'Noch einmal versuchen':'Link erstellen';$('oende').hidden=aus;
  const wartet=ansicht=='online'&&!f;$('los').disabled=wartet;$('los').textContent=wartet?'Warte auf deinen Freund':'Spiel starten';
  const zeile=ansicht!='ranked'||!f;if($('fzeile').hidden!=zeile){$('fzeile').hidden=zeile;if(ansicht=='ranked')namenZeigen(namen())}$('ofreund').textContent=`Online gegen ${f}`;
- $('fortsetzen').hidden=!S.begonnen||S.ende;$('fstand').textContent=S.training?`${S.training.titel}: ${S.spieler[0].name}`:S.spieler.map(p=>`${p.name} ${p.rest}`).join(', ');
+ $('fortsetzen').hidden=!S.weiterspielen;$('fstand').textContent=S.training?`${S.training.titel}: ${S.spieler[0].name}`:S.spieler.map(p=>`${p.name} ${S.sieger==null?p.rest:p.legs}`).join(', ')+(S.sieger==null?'':' (Legs)');
  if($('olink').value!=o.link){$('olink').value=o.link;if(o.link)$('oqr').src='qr.svg?online&'+Date.now()}}
 $('beitritt').onsubmit=async e=>{e.preventDefault();const n=$('gastname').value.trim();if(!n)return;
  try{localStorage.autodartName=n}catch(e){}
