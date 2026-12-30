@@ -50,6 +50,7 @@ class Seite:
     async def bilder(self, k=5):
         for _ in range(k):
             r = await self.post("bild", S.szene(self.cam, self.darts, self.rng))
+            await asyncio.sleep(.1)                    # wie am Handy: die Erkennung wartet auf ein ruhiges Bild
         return r
 
     async def ausrichten(self):

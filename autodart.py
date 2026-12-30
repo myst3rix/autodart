@@ -369,10 +369,16 @@ def raster(H, w, h):
 
 
 # ---------------------------------------------------------------- Erkennung
+def groesster_kanal(img):
+    return cv2.max(cv2.max(img[..., 0], img[..., 1]), img[..., 2])
+
+
 class Erkennung:
     """Vergleicht ruhige Bilder miteinander: Was neu im Bild steckt, ist ein Dart."""
     SCHWELLE = 26          # Helligkeitsunterschied, ab dem ein Pixel als veraendert gilt (gutes Licht)
-    RUHIGE_BILDER = 3      # so viele ruhige Bilder, bevor ausgewertet wird
+    RUHE = 0.25            # so lange (Sekunden) muss das Bild ruhig sein, bevor ausgewertet wird ...
+    RUHE_GROSS = 0.8       # ... und so lange, wenn die Aenderung groesser ist als ein Dart, etwa eine Hand
+    EIN_DART = 5000        # groesser (mm2) war bei echten Wuerfen kein einzelner Dart
     DART_MIN, DART_MAX = 110, 7000   # Flaeche in mm2 der Scheibenebene
 
     def __init__(self, datei=None):
@@ -386,12 +392,12 @@ class Erkennung:
         self._leeren()
 
     def _leeren(self):
-        self.ref = self.leer = self.vorher = self.anker = None
+        self.ref = self.leer = self.vorher = self.klein = self.anker = None
         self.letzte, self.wartend = [], []
         self.kein_dart = 0
         self.probe = None
         self.schwelle, self.rauschen, self.licht = self.SCHWELLE, 0.0, 1.0
-        self.ruhig = 0
+        self.ruhig, self.ruhig_seit, self.pause = 0, 0.0, 0.0
         self.ziehen = False
         self.steckt = False
 
@@ -414,6 +420,8 @@ class Erkennung:
             m = rand.mean(axis=0)
             self.roi = np.zeros((h, w), np.uint8)
             cv2.fillConvexPoly(self.roi, np.int32(m + (rand - m) * 1.35), 255)
+            self.roi_klein = cv2.resize(self.roi, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_NEAREST)
+            self.proben = {}
             self.fuss = self._kamera_fusspunkt(w, h)
             self._leeren()
             self.status, self.text = "bereit", "Ausgerichtet - Scheibe wird eingelesen"
@@ -496,7 +504,8 @@ class Erkennung:
 
     def _empfindlichkeit(self, a, b):
         """Im Dunkeln sind Darts kontrastaermer, aber das Bild rauscht mehr: Schwelle dazwischen legen."""
-        d = cv2.absdiff(a, b).max(axis=2)[self.roi > 0][::5]
+        o = self._stichprobe(self.roi)
+        d = cv2.absdiff(a[o], b[o]).max(axis=1)
         self.rauschen = 0.8 * self.rauschen + 0.2 * float(np.median(d)) if self.rauschen else float(np.median(d))
         self.schwelle = float(np.clip(max(self.SCHWELLE * self.licht, 3.2 * self.rauschen), 9, 40))
 
@@ -545,18 +554,25 @@ class Erkennung:
     @staticmethod
     def _kanten(img):
         """Wie stark sich ein Pixel aendert, wenn das Bild um einen Pixel verrutscht."""
-        return cv2.morphologyEx(img, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)).max(axis=2)
+        return groesster_kanal(cv2.morphologyEx(img, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)))
 
-    def _diff(self, a, b):
+    def _stichprobe(self, roi):
+        """Jedes siebte Pixel des Suchbereichs, einmal ausgerechnet: spart im Browser viel Zeit."""
+        if roi.shape not in self.proben:
+            ys, xs = np.nonzero(roi)
+            self.proben[roi.shape] = ys[::7], xs[::7]
+        return self.proben[roi.shape]
+
+    def _diff(self, a, b, roi=None):
         """Groesster Farbunterschied je Pixel, Belichtungsschwankung herausgerechnet."""
-        maske = self.roi > 0
-        x, y = (k[maske][::7].astype(np.float32).ravel() for k in (a, b))
+        roi = self.roi if roi is None else roi
+        o = self._stichprobe(roi)
+        x, y = (k[o].astype(np.float32).ravel() for k in (a, b))
         gut = (x > 80 * self.licht) & (y > 50 * self.licht) & (x < 235) & (y < 235)
         faktor = np.clip(np.median(y[gut] / x[gut]), 0.6, 1.6) if gut.sum() > 200 else 1.0
-        d = cv2.absdiff(cv2.convertScaleAbs(a, alpha=float(faktor)), b).max(axis=2)
+        d = groesster_kanal(cv2.absdiff(cv2.convertScaleAbs(a, alpha=float(faktor)), b))
         d = cv2.subtract(d, cv2.convertScaleAbs(self._kanten(a), alpha=0.12))    # Restversatz an Kanten
-        d[~maske] = 0
-        return d
+        return cv2.bitwise_and(d, roi)
 
     def _schatten_weg(self, d, vor, nach):
         """Schatten machen eine Stelle dunkler, lassen die Farbe aber gleich.
@@ -590,8 +606,20 @@ class Erkennung:
         with self.lock:
             self.ziehen = an and self.steckt
 
-    def bild(self, jpg):
+    def _bewegt(self, img):
+        """Bewegung gegenueber dem vorigen Bild? Grob und verkleinert, das ist schnell und
+        Rauschen zaehlt nicht als Bewegung."""
+        vorher, self.klein = self.klein, cv2.blur(cv2.resize(img, None, fx=0.5, fy=0.5,
+                                                             interpolation=cv2.INTER_AREA), (3, 3))
+        if vorher is None:
+            return False
+        m = (self._diff(vorher, self.klein, self.roi_klein) > self.schwelle).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        return 4 * self._flaeche(m) > self.DART_MIN / 2
+
+    def bild(self, jpg, jetzt=None):
         """Ein Kamerabild auswerten. Rueckgabe: None, ('wurf', dart) oder ('gezogen',)."""
+        jetzt = time.monotonic() if jetzt is None else jetzt
         with self.lock:
             img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
             if img is None or self.H is None:
@@ -602,26 +630,32 @@ class Erkennung:
             img = cv2.GaussianBlur(img, (3, 3), 0)
             img = self._ausrichten(img)
             vorher, self.vorher = self.vorher, img
+            bewegt = self._bewegt(img)
             if vorher is None:
+                self.ruhig_seit = jetzt
                 return None
             if self.wartend:
                 return ("wurf", self.wartend.pop(0))
-            # Zum Erkennen von Bewegung grob hinsehen, damit Rauschen nicht als Bewegung zaehlt
-            grob = self._diff(cv2.blur(vorher, (7, 7)), cv2.blur(img, (7, 7)))
-            if self._flaeche(self._maske(grob)) > self.DART_MIN / 2:
-                self.ruhig = 0
+            if bewegt:
+                self.ruhig, self.pause = 0, 0.0
+                self.ruhig_seit = jetzt
                 self.letzte = []
                 self.status, self.text = "bewegung", "Bewegung ..."
                 return None
-            self._empfindlichkeit(vorher, img)
             self.ruhig += 1
-            self.letzte = [*self.letzte, img][-self.RUHIGE_BILDER:]
-            if self.ruhig < self.RUHIGE_BILDER:
+            self.letzte = [*self.letzte, img][-3:]
+            if self.ruhig < 2 or jetzt - self.ruhig_seit < self.RUHE or jetzt < self.pause:
                 return None
+            self.pause = jetzt + self.RUHE           # solange sich nichts tut, reicht das
+            self._empfindlichkeit(vorher, img)
             # Mittel aus den ruhigen Bildern: weniger Rauschen
-            return self._auswerten(np.mean(self.letzte, axis=0, dtype=np.float32).round().astype(np.uint8))
+            summe = np.zeros(img.shape, np.float32)
+            for b in self.letzte:
+                cv2.accumulate(b, summe)
+            return self._auswerten(cv2.convertScaleAbs(summe, alpha=1 / len(self.letzte)),
+                                   jetzt - self.ruhig_seit)
 
-    def _auswerten(self, img):
+    def _auswerten(self, img, ruhe=9.0):
         if self.ref is None:
             if self.nachsehen:
                 self.nachsehen = False
@@ -630,7 +664,8 @@ class Erkennung:
             self.ref = self.leer = img
             self._ringe_messen(img)
             self.steckt = self.ziehen = False
-        m_leer = self._flaeche(self._maske(self._diff(self.leer, img)))
+        d_leer = self._diff(self.leer, img)
+        m_leer = self._flaeche(self._maske(d_leer))
         if self.steckt and m_leer < self.DART_MIN:
             self.ref = self.leer = img
             self.steckt = self.ziehen = False
@@ -640,7 +675,7 @@ class Erkennung:
             self.status, self.text = "ziehen", "Darts ziehen"
             return None
 
-        roh = self._diff(self.ref, img)
+        roh = d_leer if self.ref is self.leer else self._diff(self.ref, img)
         m = self._maske(self._schatten_weg(roh, self.ref, img))
         flaeche = self._flaeche(m)
         if flaeche < self.DART_MIN:
@@ -649,6 +684,8 @@ class Erkennung:
                 self.ref = img
                 if not self.steckt:
                     self.leer = img
+            return None
+        if flaeche > self.EIN_DART and ruhe < self.RUHE_GROSS:
             return None
         if flaeche > self.DART_MAX:
             self.gestoert += 1
@@ -664,12 +701,13 @@ class Erkennung:
         if self.steckt:
             # Sieht die geaenderte Stelle wieder aus wie die leere Scheibe? Dann wurde gezogen.
             w = m > 0
-            jetzt = self._diff(self.leer, img)[w].mean()
+            jetzt = d_leer[w].mean()
             davor = self._diff(self.leer, self.ref)[w].mean()
             if jetzt < 0.5 * davor:
                 self.ziehen = True
                 self.status, self.text = "ziehen", "Darts ziehen"
                 return None
+        self.heller = cv2.subtract(*(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY).astype(np.float32) for b in (img, self.ref)))
         spitzen = self._spitzen(roh, m)
         if not spitzen:
             self.status, self.text = "gestoert", "Änderung erkannt, aber kein Dart"
@@ -769,7 +807,8 @@ class Erkennung:
                    & (laengs > -40 * self.px_mm) & (laengs < lang + 45 * self.px_mm))
             rest = m.copy()
             rest[ys[nah], xs[nah]] = 0
-            return self._spitze_verfolgen(roh, start, v), rest
+            start, v = self._mittig(np.column_stack([xs, ys]).astype(np.float32), start, v)
+            return self._spitze_auf_dunkel(*self._spitze_verfolgen(roh, start, v)), rest
         n, lab, st, _ = cv2.connectedComponentsWithStats(m)
         mind = max(6, 6 * self.px_mm ** 2)
         teile = sorted((i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= mind),
@@ -856,7 +895,25 @@ class Erkennung:
             if len(vor) < 7 * self.px_mm ** 2:
                 break
             ende = float(np.percentile(vor, 3))
-        return self._spitze_verfolgen(roh, p0 + v * ende, v), rest
+        return self._spitze_auf_dunkel(*self._spitze_verfolgen(roh, p0 + v * ende, v)), rest
+
+    def _mittig(self, p, start, v):
+        """Die laengste Linie laeuft gern schraeg durch das breite Barrel. Achse auf dessen Mitte ziehen."""
+        s0, v0 = start, v
+        for breit in (7, 5):
+            ab = p - start
+            vorn = p[(np.abs(ab @ [-v[1], v[0]]) < breit * self.px_mm)
+                     & (np.abs(ab @ v - 10 * self.px_mm) < 25 * self.px_mm)]
+            if len(vorn) < 20 * self.px_mm ** 2:
+                return s0, v0
+            vx, vy, x0, y0 = cv2.fitLine(vorn, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+            v2 = np.array([vx, vy]) * (1 if np.array([vx, vy]) @ v > 0 else -1)
+            if v2 @ v0 < 0.94:
+                return s0, v0
+            v = v2
+            start = np.array([x0, y0]) + v * np.percentile((vorn - [x0, y0]) @ v, 2)
+        schief = max(abs((start + v * t - s0) @ [-v0[1], v0[0]]) for t in (0, 25 * self.px_mm))
+        return (start, v) if schief > 2 * self.px_mm else (s0, v0)
 
     def _spitze_verfolgen(self, roh, start, v):
         """Folgt der duennen Stahlspitze vom Barrel bis zum Einstich. Sie ist ein schmaler Strich,
@@ -890,13 +947,64 @@ class Erkennung:
                     beste = (wert, k, versatz, neigung)
         wert, k, versatz, neigung = beste
         if wert < 6 * self.px_mm * schwelle:
-            return start + v * 1.5
+            return start + v * 1.5, v
         j = np.clip(np.rint(versatz + neigung * s).astype(int) + halb, 0, guete.shape[1] - 1)
         # Ende dort, wo der Strich auf die Haelfte abfaellt (Weichzeichnen verlaengert ihn)
         kern = np.median(strich[i, j][max(0, k - int(8 * self.px_mm)):max(1, k - 1)])
         while k > 2 and strich[k, j[k]] < 0.65 * kern:
             k -= 1
-        return start - v * s[k] + n * (versatz + neigung * s[k])
+        v2 = v - n * neigung
+        return start - v * s[k] + n * (versatz + neigung * s[k]), v2 / np.linalg.norm(v2)
+
+    def _spitze_auf_dunkel(self, ende, v, runden=2):
+        """Auf Schwarz und Rot hebt sich die Stahlspitze nur schwach ab, dort aber immer heller als die
+        Scheibe; direkt hinter dem Einstich liegt ein dunkler Schatten. Laeuft die Spitze vom hellen
+        ins dunkle Feld, endet die normale Suche am Draht. Hier geht es bis zum Einstich weiter."""
+        n = np.array([-v[1], v[0]])
+        halb, rand = max(4, round(5.5 * self.px_mm)), max(3, round(2 * self.px_mm))
+        zurueck = round(4 * self.px_mm)
+        s = np.arange(-zurueck, int(20 * self.px_mm))          # waechst zum Einstich hin
+        o = np.arange(-halb - rand, halb + rand + 1)
+        q = ende - v * s[:, None, None] + n * o[None, :, None]
+        prof = cv2.remap(self.heller, np.float32(q[..., 0]), np.float32(q[..., 1]), cv2.INTER_LINEAR)
+        prof = cv2.blur(prof, (1, 3))
+        rauschen = 1.48 * float(np.median(np.abs(prof)))
+        strich = (cv2.blur(prof, (3, 1))[:, rand:-rand]
+                  - np.maximum(np.maximum(prof[:, :-2 * rand], prof[:, 2 * rand:]), 0))
+        schwelle = float(np.clip(1.5 * rauschen, 4, 9))
+        guete = np.clip(strich - schwelle, -schwelle, 2 * schwelle)
+        i, beste = np.arange(len(s)), (0.0, 0, 0, None)
+        for neigung in np.linspace(-0.25, 0.25, 11):
+            for versatz in range(-halb, halb + 1):
+                j = np.rint(versatz + neigung * s).astype(int) + halb
+                drin = (j >= 0) & (j < guete.shape[1])
+                summe = np.cumsum(np.where(drin, guete[i, np.clip(j, 0, guete.shape[1] - 1)], -schwelle))
+                davor = np.minimum.accumulate(np.r_[0.0, summe[:-1]])
+                teil = summe - davor
+                k = int(teil.argmax())
+                wert = float(teil[k]) - 0.5 * schwelle * abs(versatz)
+                if wert > beste[0]:
+                    a = k - int(np.r_[0.0, summe[:-1]][:k + 1][::-1].argmin())
+                    beste = (wert, a, k, j)
+        wert, a, k, j = beste
+        if j is None:
+            return ende
+        # Kurze helle Stuecke zaehlen nur, wenn dahinter der dunkle Schatten des Einstichs folgt
+        mitte = cv2.blur(prof, (3, 1))[:, rand:-rand]
+        dahinter = slice(k + 1, k + 1 + round(4 * self.px_mm))
+        schatten = mitte[i, np.clip(j, 0, mitte.shape[1] - 1)][dahinter].min(initial=0) < -2 * schwelle
+        noetig = (1.2 if schatten else 2.5) * self.px_mm
+        if wert < noetig * schwelle or k - a + 1 < noetig or s[a] > 6 * self.px_mm:
+            return ende
+        hell = strich[i, np.clip(j, 0, strich.shape[1] - 1)]
+        kern = np.median(hell[a:k + 1])
+        while k > a and hell[k] < 0.5 * kern:     # Weichzeichnen verlaengert den Strich
+            k -= 1
+        neu = ende - v * s[k] + n * (j[k] - halb)
+        if runden and s[k] > 3 * self.px_mm:      # Achse nachziehen und weiter: das Barrel lag etwas schief
+            v = v - n * (j[k] - j[a]) / max(1, k - a)
+            return self._spitze_auf_dunkel(neu, v / np.linalg.norm(v), runden - 1)
+        return neu
 
 
 # ---------------------------------------------------------------- Spiel
@@ -1435,8 +1543,6 @@ async def api_bild(req):
     vor = (auge.status, auge.text)
     erg = await asyncio.to_thread(auge.bild, jpg)
     probe, auge.probe = auge.probe, None
-    if probe and ort == HIER:          # Bilder vom Freund werden nicht gespeichert
-        await asyncio.to_thread(probe_speichern, probe, auge.H)
     mitspielen = ort == HIER or online_spiel()
     if erg and mitspielen:
         if erg[0] == "wurf":
@@ -1449,6 +1555,8 @@ async def api_bild(req):
         spiel.speichern()
     if erg or vor != (auge.status, auge.text):
         melden()
+    if probe and ort == HIER:          # erst anzeigen, dann speichern. Bilder vom Freund werden nicht gespeichert
+        await asyncio.to_thread(probe_speichern, probe, auge.H)
     antwort = {"status": auge.status, "text": auge.text, "name": "", "rest": "", "darts": []}
     if mitspielen:
         s = spiel.stand()
@@ -1938,7 +2046,7 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 #tafel.viele .tn{min-height:62px;padding-block:5px}#tafel.viele .tz{font-size:clamp(20px,2.4vw,32px)}#tafel.viele .tr{font-size:clamp(32px,4vw,54px)}
 @media(max-width:700px){#tafel{--sp:minmax(0,1fr) 78px 50px 92px}.tn,.tk>:first-child,.tf{padding-left:18px}}
 @keyframes wurf{0%{transform:scale(2.4);opacity:0;color:var(--cyan)}45%{transform:scale(.9);opacity:1;color:var(--cyan)}65%{transform:scale(1.08)}100%{transform:none}}
-#aufnahme .neu{display:block;animation:wurf .6s ease-out both}
+#aufnahme .neu{display:block;animation:wurf .35s ease-out both}
 @media(prefers-reduced-motion:reduce){#aufnahme .neu,.tw,#zielfeld{animation:none!important}#tafel{transition:none!important}}
 #aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-bottom:14px}
 #aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:6px;font-weight:600}
@@ -2385,7 +2493,8 @@ function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
   for(const l of q.linien){g.beginPath();l.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*c.width,p[1]*c.height));g.stroke()}
   g.font='bold 22px sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.strokeStyle='#000';g.fillStyle='#ffe23d';
   for(const[z,x,y]of q.zahlen){g.strokeText(z,x*c.width,y*c.height);g.fillText(z,x*c.width,y*c.height)}}}}
-async function schleife(){for(;;){await warte(130);if(document.hidden||!roh.width||!v.videoWidth)continue;
+/* Beim Spielen folgt das naechste Bild sofort, hoechstens etwa 12 je Sekunde */
+async function schleife(){let t=0;for(;;){await warte(modus=='lauf'?klemm(80-(performance.now()-t),5,80):130);t=performance.now();if(document.hidden||!roh.width||!v.videoWidth)continue;
  try{if(modus=='suche')await sucheEinmal();
  else if(modus=='lauf'){const j=await(await api('bild',await jpeg(),'image/jpeg')).json();
   if(modus=='lauf'){if(!ansage)$('text').textContent=j.text;$('stand').textContent=j.name?`${j.name}: ${j.rest}${vorne?'\\n':'   '}${j.darts.join('  ')}`:''}}
