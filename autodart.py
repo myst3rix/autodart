@@ -1123,7 +1123,11 @@ class Spiel:
             weg = [f"D{runde}" if runde <= 20 else "Bull"] * min(uebrig, 1)
             t.update(gross="Punkte", spalte="Runde", wert=f"{runde}/21")
         else:
-            weg = []
+            weg, davor = [], self._durchgang_davor()
+            if davor:
+                alt = self.rekord(art, name, self.legs[:-2])
+                t["letztes"] = self._ergebnis(davor)
+                t["letztes_rekord"] = alt is not None and t["letztes"] > alt
             t.update(gross="Punkte", spalte="Aufnahme", wert=f"{runde}/{HIGHSCORE_AUFNAHMEN}")
         return t, weg, wert
 
@@ -1141,7 +1145,9 @@ class Spiel:
 
     def wurf(self, d, kamera=False):
         if self.rechnen(self.leg)[2] is not None:
-            return
+            if kamera or self.leg.get("training") != "punkte":
+                return
+            self.weiter()
         if self.fertig():
             if kamera:
                 return
@@ -1151,13 +1157,26 @@ class Spiel:
     def weiter(self):
         if self.rechnen(self.leg)[2] is None:
             self._offen()["zu"] = True
+        if self.leg.get("training") == "punkte" and self.zu_ende():
+            self.naechstes_leg()       # Highscore beginnt nach zehn Aufnahmen von selbst wieder
 
     def gezogen(self):
         a = self.leg["aufnahmen"]
         if a and not a[-1]["zu"] and a[-1]["darts"]:
             self.weiter()
 
+    def _durchgang_davor(self):
+        """Der vorige Durchgang, solange im neuen noch kein Dart geworfen ist (nur Highscore)."""
+        l = self.leg
+        if l.get("training") != "punkte" or any(a["darts"] for a in l["aufnahmen"]) or len(self.legs) < 2:
+            return None
+        v = self.legs[-2]
+        gleich = v.get("training") == "punkte" and v["spieler"] == l["spieler"]
+        return v if gleich and self._ergebnis(v) is not None else None
+
     def zurueck(self):
+        if self._durchgang_davor():    # letzter Dart war falsch: den vorigen Durchgang wieder oeffnen
+            self.legs.pop()
         a = self.leg["aufnahmen"]
         if a and not a[-1]["darts"]:
             a.pop()
@@ -2129,7 +2148,7 @@ function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={n
 /* Checkout neben dem Namen; das naechste Feld leuchtet auf der Scheibe */
 let wege={},zielAlt='';
 function zielfeld(n,ganz){if(!n)return'';if(n=='Bull')return `<circle r="${ganz?15.9:6.35}"/>`;if(n=='25')return'<circle r="15.9"/>';
- const i=Z.indexOf(+n.replace(/[TD]/,'')),s=(a,b)=>seg(i,a,b,'').replace(/ fill=.*?\/>/,'/>');
+ const i=Z.indexOf(+n.replace(/[TD]/,'')),s=(a,b)=>seg(i,a,b,'').replace(/ fill=.*?\\/>/,'/>');
  return n[0]=='T'?s(99,107):n[0]=='D'?s(162,170):ganz?s(15.9,170):s(15.9,99)+s(107,162)}
 function wegZeigen(i,p,t){const w=(p.finish||[]).join(' ');if(!wege[i]||wege[i].w!=w)wege[i]={w,t:performance.now()};if(!w)return'';
  const e=el('div',null,t?'tw':'tw x01'),alt=performance.now()-wege[i].t;e.append(...p.finish.map(n=>el('span',n)));
@@ -2160,6 +2179,7 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
   :t&&s.ende?`Geschafft: ${t.ergebnis} ${t.art=='uhr'?'Darts':'Punkte'}${t.neuer_rekord?'. Neuer Rekord!':''}`
   :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das ${s.ende?'Match':'Leg'}!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
+  :t&&t.letztes!=null?`Letzter Durchgang: ${t.letztes} Punkte${t.letztes_rekord?'. Neuer Rekord!':'.'} Weiter geht’s`
   :t&&t.art=='punkte'?'Wirf so viele Punkte wie möglich':`${s.spieler[s.dran].name} ist dran`;
  $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('leg').textContent=!s.ende?'Nächstes Leg':t?'Noch einmal':'Revanche';$('fertigmenue').hidden=!s.ende||GAST;$('weiter').textContent=t?'Nächste Aufnahme':'Nächster Spieler';$('null').disabled=!darf()||s.sieger!=null&&wahl==null;$('weiter').disabled=!darf();
  $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}

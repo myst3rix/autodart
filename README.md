@@ -40,7 +40,8 @@ das laufende Spiel bleibt erhalten („Weiterspielen“).
 - **Online Modus:** gegen einen Freund an seiner eigenen Scheibe (siehe unten).
 - **Offline Modus:** 1 bis 8 Spieler an dieser Scheibe, mit oder ohne feste Zahl an Legs zum Sieg.
 - **Trainingsgames:** „Rund um die Uhr“ (1 bis 20, dann Bull), „Doppel-Training“ (Bob's 27) und „Highscore“
-  (zehn Aufnahmen). AutoDart merkt sich deinen Rekord je Spiel.
+  (zehn Aufnahmen). AutoDart merkt sich deinen Rekord je Spiel. Highscore beginnt nach der zehnten Aufnahme von selbst
+  neu, sobald du die Darts ziehst.
 - **Ranked Mode:** zwei Spieler, 501 mit Doppel aus. Der Sieger des Matches holt sich Wertungspunkte vom Verlierer
   (Elo, Start bei 1000). Stufen: Bronze, Silber ab 950, Gold ab 1050, Platin ab 1150, Diamant ab 1250. Ein Spieler wird
   an seinem Namen erkannt, abgebrochene Matches zählen nicht. Die Rangliste liegt nur auf deinem PC.
