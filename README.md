@@ -26,7 +26,7 @@ als die Rückkamera. Stell das Handy dafür näher an die Scheibe.
 ## Average
 
 Die Anzeige zeigt für jeden Spieler den Average (Punkte je drei Darts) über das ganze Spiel, ab dem zweiten Leg darunter
-auch den des laufenden Legs. Ist ein Finish möglich, erscheint unter den Darts der Wurfweg, und das nächste Feld
+auch den des laufenden Legs. Ist ein Finish möglich, fährt links neben dem Namen der Wurfweg heraus, und das nächste Feld
 leuchtet auf der Scheibe.
 
 Der Rest bleibt während der Aufnahme stehen, klein darunter steht „danach 441“. Sobald du die Darts ziehst, zählt er

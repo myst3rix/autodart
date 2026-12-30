@@ -1201,7 +1201,8 @@ class Spiel:
             return round(punkte / darts * 3, 1) if darts else None
         spieler = [{"name": name, "rest": rest[i], "legs": siege[i],
                     "average": average(*im_spiel[i]), "average_leg": average(*im_leg[i]),
-                    "elo": None}
+                    "elo": None, "finish": finish(rest[i], 3, l["doppel_aus"])
+                    if sieger is None and i != dran and not l.get("training") else None}
                    for i, name in enumerate(l["spieler"])]
         if l.get("ranked"):
             alt = self._gemerkt("rang", lambda: self.rangliste(l["spiel"]))
@@ -1217,6 +1218,7 @@ class Spiel:
             training, weg, spieler[0]["rest"] = self._training_stand(l, rest, zeilen, sieger, offen)
         elif sieger is None and uebrig and not (offen and offen["fertig"]):
             weg = finish(rest[dran], uebrig, l["doppel_aus"])
+        spieler[dran]["finish"] = weg
         return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen, "finish": weg,
                 "spiel": l["spiel"], "leg_nr": len(dieses), "start": l["start"], "doppel_aus": l["doppel_aus"],
                 "ziel_legs": l.get("ziel_legs", 0), "ranked": bool(l.get("ranked")), "training": training,
@@ -1904,8 +1906,8 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 .tz{position:relative;background:linear-gradient(180deg,#1d2030,#12141f);text-align:center;font-size:clamp(24px,3.6vw,50px);line-height:1.1}
 .tz>*{min-width:0}
 .tn{align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:var(--platte);color:var(--tinte);text-align:left;padding:10px 12px 10px 26px;min-height:clamp(76px,9.5vw,128px)}
-.tz+.tz .tn{border-top:1px solid #8d96b3}.tz+.tz>:not(.tn){border-top:1px solid #343a52}
-.tz>:not(.tn){align-self:stretch;display:grid;place-content:center}
+.tz+.tz .tn{border-top:1px solid #8d96b3}.tz+.tz>:not(.tn):not(.tw){border-top:1px solid #343a52}
+.tz>:not(.tn):not(.tw){align-self:stretch;display:grid;place-content:center}
 .tn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tz small{display:block;font-size:clamp(13px,1.3vw,16px);line-height:1.35;color:var(--matt)}.tn small{color:#48506e}
 .tr small{font-weight:400}.tr{color:var(--cyan);font-size:clamp(46px,7.6vw,104px);font-weight:700;line-height:1}
@@ -1916,7 +1918,7 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 @media(max-width:700px){#tafel{--sp:minmax(0,1fr) 78px 50px 92px}.tn,.tk>:first-child,.tf{padding-left:18px}}
 @keyframes wurf{0%{transform:scale(2.4);opacity:0;color:var(--cyan)}45%{transform:scale(.9);opacity:1;color:var(--cyan)}65%{transform:scale(1.08)}100%{transform:none}}
 #aufnahme .neu{display:block;animation:wurf .6s ease-out both}
-@media(prefers-reduced-motion:reduce){#aufnahme .neu,#weg,#weg *,#weg::before,#zielfeld{animation:none!important}}
+@media(prefers-reduced-motion:reduce){#aufnahme .neu,.tw,#zielfeld{animation:none!important}#tafel{transition:none!important}}
 #aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-bottom:14px}
 #aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:6px;font-weight:600}
 #aufnahme>:last-child{background:var(--platte);color:var(--tinte)}
@@ -1932,19 +1934,16 @@ th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
 #koppeln img{width:132px;background:#fff;border-radius:6px;flex:none}#koppeln p{margin:0 0 6px;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 @media(max-width:900px){#match{grid-template-columns:minmax(0,1fr)}}
-/* Wurfweg: Glastropfen ueber farbigem Licht */
-#weg{position:relative;isolation:isolate;overflow:hidden;margin-top:22px;border-radius:30px;padding:20px 24px 24px;background:#12152a;animation:auf .45s ease-out}
-#weg::before{content:"";position:absolute;inset:-45%;z-index:-1;background:radial-gradient(circle at 26% 62%,#8a2fd0 0,#0000 27%),radial-gradient(circle at 50% 36%,#2766e8 0,#0000 28%),radial-gradient(circle at 72% 60%,#17a9bf 0,#0000 25%),radial-gradient(circle at 62% 72%,#c935b5 0,#0000 20%);animation:treiben 16s ease-in-out infinite alternate}
-#wegtitel{margin:0 0 14px;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;text-shadow:0 1px 8px #0008}#wegtitel b{font-size:30px;line-height:1}
-#wegliste{list-style:none;margin:0;padding:0;display:flex;gap:14px}
-#wegliste li,.glas{position:relative;overflow:hidden;border:1px solid #ffffff4d;background:linear-gradient(140deg,#ffffff52,#ffffff14 38%,#ffffff0a 62%,#ffffff33);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);
-box-shadow:inset 0 1.5px 1px #ffffffb3,inset 0 -1px 1px #ffffff40,inset 0 -14px 24px #ffffff14,0 14px 30px #04061280}
-#wegliste li{flex:1;min-width:0;border-radius:26px;padding:18px 8px 16px;text-align:center;animation:tropfen .55s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i)*80ms)}
-#wegliste li::before{content:"";position:absolute;left:8%;right:8%;top:4px;height:34%;border-radius:999px;background:linear-gradient(#ffffff33,#fff0)}
-#wegliste b{position:relative;display:block;font-size:clamp(30px,4.4vw,56px);line-height:1.05;font-weight:700;text-shadow:0 2px 10px #0007}
-#wegliste small{position:relative;font-size:15px;color:#f3f5fb;text-shadow:0 1px 6px #0009}
-#wegliste li.schluss{border-color:#a5f0fa;background:linear-gradient(140deg,#c9f8ff8c,#5fd9eb3d 45%,#3bb9d02e 65%,#c9f8ff61)}
-@keyframes tropfen{from{transform:scale(.7);opacity:0}}@keyframes auf{from{opacity:0}}@keyframes treiben{to{transform:translate(5%,-5%) rotate(14deg)}}
+/* Checkout: Glasscheibe, die hinter dem Namensfeld hervorfaehrt */
+.tn{position:relative;z-index:1}
+.tw{position:absolute;right:calc(100% + 8px);top:9px;bottom:9px;display:flex;align-items:center;gap:.55em;padding:0 .75em;border-radius:18px;white-space:nowrap;font-size:clamp(19px,2.2vw,30px);font-weight:700;color:#c3c9da;
+border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d 45%,#ffffff1a);box-shadow:inset 0 1.5px 1px #ffffff59,inset 0 -1px 1px #ffffff1f,inset 0 -12px 20px #ffffff0a}
+.tz.dran .tw{color:#fff;border-color:#ffffff73;background:linear-gradient(140deg,#ffffff4d,#ffffff1a 45%,#ffffff30);box-shadow:inset 0 1.5px 1px #ffffffa6,inset 0 -1px 1px #ffffff40,inset 0 -12px 20px #ffffff14}
+.tz.dran .tw.x01 span:last-child{color:var(--cyan)}.tw.neu{animation:heraus .6s cubic-bezier(.2,.9,.25,1) both}
+@keyframes heraus{from{transform:translateX(calc(100% + 16px))}}
+#tafel{transition:padding-left .45s cubic-bezier(.2,.9,.25,1)}#tafel.weg{padding-left:clamp(178px,20.5vw,272px)}#tafel.viele .tw{font-size:clamp(17px,1.8vw,24px);top:5px;bottom:5px;border-radius:14px}
+@media(max-width:700px){#tafel.weg{padding-left:0}.tw{position:static;grid-column:1/-1;justify-content:flex-start;margin:8px;padding:8px 16px;min-height:0!important}.tz .tn{z-index:1}@keyframes heraus{from{transform:translateX(100%)}}}
+.glas{position:relative;overflow:hidden;border:1px solid #ffffff4d;background:linear-gradient(140deg,#ffffff52,#ffffff14 38%,#ffffff0a 62%,#ffffff33);box-shadow:inset 0 1.5px 1px #ffffffb3,inset 0 -1px 1px #ffffff40,inset 0 -14px 24px #ffffff14}
 #zielfeld{fill:#7fe0eeb3;stroke:var(--cyan);stroke-width:2.5;pointer-events:none;animation:blinken 1.6s ease-in-out infinite alternate}@keyframes blinken{to{opacity:.35}}
 /* Startseite */
 .knopf{display:inline-flex;align-items:center;text-decoration:none;color:var(--hell);background:var(--flaeche);border:1px solid var(--linie);border-radius:6px;padding:10px 14px;min-height:44px}.knopf:hover{border-color:var(--hell)}
@@ -2010,7 +2009,6 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <div class="knoepfe"><button class="haupt" id="weiter">Nächster Spieler</button>
 <button id="leg" class="haupt" hidden>Nächstes Leg</button>
 <button id="null">Fehlwurf</button><button id="zurueck">Letzten Dart zurücknehmen</button><a class="knopf" id="fertigmenue" href="#" hidden>Zum Menü</a></div>
-<div id="weg" class="zahl" hidden><p id="wegtitel"></p><ol id="wegliste"></ol></div>
 </section><section>
 <svg id="board" viewBox="-205 -205 410 410" role="img" aria-label="Dartscheibe, antippen um einen Wurf einzutragen"></svg>
 <div id="matchkamera"><div id="kamerabox"><h2>Kamera</h2>
@@ -2128,23 +2126,21 @@ function schritt(){let weiter=false;for(const l of Object.values(laeufe)){l.e.te
  laeuft=weiter;if(weiter)requestAnimationFrame(schritt)}
 function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={name,t:performance.now()};
  const e=el('span',name||'–'),alt=performance.now()-geworfen[i].t;if(name&&alt<600){e.className='neu';e.style.animationDelay=-alt+'ms'}return e}
-/* Wurfweg als Glastropfen, dazu leuchtet das naechste Feld auf der Scheibe */
-let wegAlt='';
-const feldname=n=>n=='Bull'?'Bullseye':n=='25'?'Single Bull':{T:'Triple ',D:'Doppel '}[n[0]]?{T:'Triple ',D:'Doppel '}[n[0]]+n.slice(1):'Einfach';
+/* Checkout neben dem Namen; das naechste Feld leuchtet auf der Scheibe */
+let wege={},zielAlt='';
 function zielfeld(n,ganz){if(!n)return'';if(n=='Bull')return `<circle r="${ganz?15.9:6.35}"/>`;if(n=='25')return'<circle r="15.9"/>';
  const i=Z.indexOf(+n.replace(/[TD]/,'')),s=(a,b)=>seg(i,a,b,'').replace(/ fill=.*?\/>/,'/>');
  return n[0]=='T'?s(99,107):n[0]=='D'?s(162,170):ganz?s(15.9,170):s(15.9,99)+s(107,162)}
-function wegZeigen(s){const t=s.training,w=s.finish||[],titel=t?(t.art=='uhr'?'Als Nächstes':'Dein Doppel'):'Checkout',zahl=t?'':s.spieler[s.dran].rest,k=JSON.stringify([titel,zahl,w,s.dran]);
- if(k==wegAlt)return;wegAlt=k;$('weg').hidden=!w.length;$('wegtitel').replaceChildren(el('span',titel),el('b',zahl));
- $('wegliste').replaceChildren(...w.map((n,i)=>{const l=el('li',null,!t&&i==w.length-1?'schluss':'');l.style.setProperty('--i',i);l.append(el('b',n),el('small',t&&t.art=='uhr'&&n!='Bull'?'egal welcher Ring':feldname(n)));return l}));
- $('zielfeld').innerHTML=zielfeld(w[0],t&&t.art=='uhr')}
+function wegZeigen(i,p,t){const w=(p.finish||[]).join(' ');if(!wege[i]||wege[i].w!=w)wege[i]={w,t:performance.now()};if(!w)return'';
+ const e=el('div',null,t?'tw':'tw x01'),alt=performance.now()-wege[i].t;e.append(...p.finish.map(n=>el('span',n)));
+ if(alt<600){e.classList.add('neu');e.style.animationDelay=-alt+'ms'}return e}
 function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen();
  const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
- const p=JSON.stringify([s.spiel,s.leg_nr,s.spieler.map(x=>x.name)]);if(p!=partie){partie=p;laeufe={};geworfen=d.map(x=>({name:x.name,t:-1e4}))}
+ const p=JSON.stringify([s.spiel,s.leg_nr,s.spieler.map(x=>x.name)]);if(p!=partie){partie=p;laeufe={};wege={};geworfen=d.map(x=>({name:x.name,t:-1e4}))}
  const t=s.training;
  $('runde').textContent=t?t.titel:`${s.ranked?'Ranked, ':''}Leg ${s.leg_nr}${s.ziel_legs?` – First to ${s.ziel_legs}`:''} – ${s.start}${s.doppel_aus?', Doppel aus':''}`;
  $('s1').textContent=t?t.spalte:'Average';$('s2').textContent=t?'Rekord':'Legs';$('s3').textContent=t?t.gross:'Rest';
- $('tafel').classList.toggle('viele',s.spieler.length>4);
+ $('tafel').classList.toggle('weg',s.spieler.some(p=>p.finish&&p.finish.length));$('tafel').classList.toggle('viele',s.spieler.length>4);
  $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'tz'+(i==s.dran&&s.sieger==null?' dran':'')),n=el('div',null,'tn'),a=el('div',t?t.wert:komma(p.average));
   const wo=!s.orte.includes(1)?'':s.orte[i]==(GAST?1:0)?'an dieser Scheibe':GAST||s.online.da?'online'+(s.gegner_kamera?'':', Kamera aus'):'online, nicht erreichbar';
   const rang=p.elo?`${p.elo.stufe} ${p.elo.punkte}${p.elo.plus?` (${p.elo.plus>0?'+':'−'}${Math.abs(p.elo.plus)})`:''}`:'',klein=[rang,wo].filter(Boolean).join(' · ');
@@ -2153,8 +2149,8 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
   /* Waehrend der Aufnahme bleibt der alte Rest stehen. Erst wenn sie endet, wird heruntergezaehlt */
   const steht=!t&&o&&!o.zu&&o.spieler==i&&s.sieger==null?o.punkte:0,z=el('span'),g=el('div',null,'tr');g.append(z);if(steht)g.append(el('small',`danach ${p.rest}`));
   if(typeof p.rest=='string')z.textContent=p.rest;else zahl('rest'+i,p.rest+steht,z,(neu,alt)=>!t&&neu>alt,1200);
-  e.append(n,a,el('div',t?t.rekord??'–':p.legs),g);return e}));
- wegZeigen(s);
+  e.append(n,a,el('div',t?t.rekord??'–':p.legs),g,wegZeigen(i,p,t));return e}));
+ const feld=(s.finish||[])[0],ganz=t&&t.art=='uhr';if(zielAlt!=feld+ganz){zielAlt=feld+ganz;$('zielfeld').innerHTML=zielfeld(feld,ganz)}
  const summe=el('div');
  $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]||!darf();
   k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
