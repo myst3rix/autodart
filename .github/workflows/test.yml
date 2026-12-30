@@ -36,5 +36,7 @@ jobs:
       - run: python tests/average.py
       - run: python tests/modi.py
       - run: python tests/tempo.py
+      - run: python tests/zeigen.py 35 0
+      - run: python tests/zeigen.py -35 10
       - run: python tests/simulation.py 35 0 85
       - run: python tests/simulation.py 35 0 85 2
