@@ -28,6 +28,9 @@ als die Rückkamera. Stell das Handy dafür näher an die Scheibe.
 Die Anzeige zeigt für jeden Spieler den Average (Punkte je drei Darts) über das ganze Spiel, ab dem zweiten Leg darunter
 auch den des laufenden Legs. Links neben dem Namen steht der Weg zum Finish.
 
+Der Rest bleibt während der Aufnahme stehen, klein darunter steht „danach 441“. Sobald du die Darts ziehst, zählt er
+herunter.
+
 ## Online spielen
 
 Auf der Live-Seite „Online spielen“ drücken und den QR-Code oder Link an einen Freund schicken. Er öffnet ihn im
