@@ -52,16 +52,17 @@ if __name__=='__main__':
     wackeln=float(sys.argv[4]) if len(sys.argv)>4 else 0      # Kamera verrutscht je Wurf um so viele Pixel
     for az,el in ARG:
         rd=random.Random(1); rng=np.random.default_rng(1); cam=kamera(az,el)
-        e=A.Erkennung(); px=0.8/W
+        e=A.Erkennung(); uhr=0.0; px=0.8/W
         pts=[(proj(cam,(*A.polar(a,170),0))[0]/[W,H]+[rd.gauss(0,px),rd.gauss(0,px)]).tolist() for a in A.KALIB_WINKEL]
         e.kalibrieren(pts,W,H)
         ok=n=erk=zieh=falsch=0; fehl=[]
         for runde in range(20):
             ds=[]; ev=[]
             def lauf(k=5):
+                global uhr
                 out=[]; v=rd.gauss(0,wackeln),rd.gauss(0,wackeln)
                 for _ in range(k):
-                    r=e.bild(szene(cam,ds,rng,1+rd.gauss(0,.01),v))
+                    uhr+=.15; r=e.bild(szene(cam,ds,rng,1+rd.gauss(0,.01),v),uhr)
                     if r: out.append(r)
                 return out
             if lauf(): falsch+=1
