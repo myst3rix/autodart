@@ -1969,10 +1969,6 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 #start{position:relative;max-width:1320px;margin:auto;padding:10px 16px 40px}
 #deko{position:fixed;z-index:-1;width:min(900px,120vw);right:max(-260px,-22vw);top:50%;transform:translateY(-50%) rotate(-9deg);overflow:visible;pointer-events:none}#deko .brettbild{opacity:.55}
 #fest{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-#neun{position:fixed;z-index:-1;right:max(24px,3vw);bottom:max(20px,4vh);width:clamp(270px,25vw,400px);border-radius:8px;overflow:hidden;pointer-events:none;box-shadow:0 16px 40px #000a}
-#neun div{display:flex;justify-content:space-between;align-items:center;padding:9px 18px;background:linear-gradient(115deg,#0000 45%,#7a2fb8b0 56%,#2b5fd0b0 72%,#0000 82%),linear-gradient(180deg,#2a2d40,#171926)}
-#neun p{margin:0;display:flex;justify-content:space-between;align-items:center;background:var(--platte);color:var(--tinte);padding:8px 18px;font-size:clamp(17px,1.5vw,23px);font-weight:600;min-height:64px;white-space:nowrap}#neun p b{font-size:clamp(36px,3.4vw,54px);line-height:1}
-#neun.sieg p{background:linear-gradient(100deg,#d63ad0,#6d3be0 55%,#1fa9c4);color:#fff}#neun.sieg p span{font-size:clamp(28px,2.6vw,42px);font-weight:700}#neun.sieg p b{display:none}
 #logo{font-size:clamp(46px,8vw,104px);line-height:1;margin:clamp(8px,4vh,48px) 0 clamp(18px,4vh,40px);letter-spacing:-.02em}#logo i{padding:0 .14em .04em;margin-left:.06em}
 #modi{display:grid;max-width:1080px;border-radius:8px;overflow:hidden}
 .modus{position:relative;display:grid;grid-template-columns:minmax(0,1fr) clamp(118px,27vw,300px);color:inherit;text-decoration:none}
@@ -1994,7 +1990,7 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff}input:checked+span small{color:#48506e}input:focus-visible+span{outline:3px solid var(--cyan);outline-offset:2px}.reihe label:hover span,.spiele label:hover span{border-color:var(--hell)}
 .haken{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.haken input{min-height:0;width:22px;height:22px;accent-color:var(--cyan)}
 #fehler{color:#ff9d9d;margin:0 0 12px}#los{font-size:20px;padding:12px 28px}#olink{width:100%;margin:4px 0 12px}
-@media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko .brettbild{opacity:.3}#neun{display:none}}
+@media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko .brettbild{opacity:.3}}
 </style></head><body>
 <header><h1>EasyDarts</h1><span id="kstat" role="status"></span>
 <a class="knopf" id="zumenue" href="#">Menü</a></header>
@@ -2003,7 +1999,6 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <label>Dein Name<input id="gastname" maxlength="24" autocomplete="nickname" required></label><button class="haupt">Mitspielen</button></form>
 <p id="warten" role="status" hidden></p></section>
 <main id="start" hidden><svg id="deko" viewBox="-205 -205 410 410" aria-hidden="true"></svg><canvas id="fest" aria-hidden="true"></canvas>
-<div id="neun" class="zahl" aria-hidden="true"><div><span>501</span><span id="nrunde"></span></div><p><span id="nwurf"></span><b id="nrest"></b></p></div>
 <div id="menue"><p id="logo" class="marke" aria-hidden="true">easy<i>darts</i></p>
 <a id="fortsetzen" class="knopf glas" href="#spiel" hidden><b>Weiterspielen</b><span id="fstand"></span></a>
 <nav id="modi" aria-label="Spielmodus wählen">
@@ -2117,18 +2112,15 @@ window.addEventListener('hashchange',ansichtZeigen);
 const NEUN=[['T20',-10],['T20',0],['T20',10],['T20',10],['T20',-10],['T20',0],['T20',0],['T19',0],['D12',0]],AUFN=3.5,FLUG=.45,JUBEL=2*AUFN+2.1,ENDE=JUBEL+6.2;
 const PFEIL='<g><path d="M0 0L-.9 11h1.8Z" fill="#dfe4ee"/><path d="M-2.6 11h5.2l.6 5-.4 17-1.5 3h-2.6l-1.5-3-.4-17Z" fill="#aab2c6"/><path d="M-3 16h6M-3.1 20h6.2M-3.1 24h6.2M-3 28h6" stroke="#5b647d"/><path d="M-1.2 36h2.4v11h-2.4Z" fill="#20253c"/><path d="M0 44L-11 55-11 70 0 65 11 70 11 55Z" fill="#d63ad0"/><path d="M0 44L-3.5 56-3.5 72 0 67 3.5 72 3.5 56Z" fill="#8a2fb0"/></g>';
 const zufall=i=>{const x=Math.sin(i*127.1+11.7)*43758.5453;return x-Math.floor(x)},stufig=(x,a,b)=>{x=klemmen((x-a)/(b-a));return x*x*(3-2*x)},klemmen=x=>Math.min(1,Math.max(0,x));
-const NZ=NEUN.map(([n,dx],i)=>{const f=pol(Z.indexOf(+n.slice(1))*18,n[0]=='T'?103:166).map(Number);return{n,x:f[0]+dx,y:f[1]+(dx?.8:0),dreh:-dx*1.3+(zufall(i)-.5)*6,
- punkte:(n[0]=='T'?3:2)*n.slice(1),t:Math.floor(i/3)*AUFN+.5+i%3*.8,weg:i>5?ENDE-.6:Math.floor(i/3)*AUFN+3.3}});
+const NZ=NEUN.map(([n,dx],i)=>{const f=pol(Z.indexOf(+n.slice(1))*18,n[0]=='T'?103:166).map(Number);return{x:f[0]+dx,y:f[1]+(dx?.8:0),dreh:-dx*1.3+(zufall(i)-.5)*6,
+ t:Math.floor(i/3)*AUFN+.5+i%3*.8,weg:i>5?ENDE-.6:Math.floor(i/3)*AUFN+3.3}});
 $('dekopfeile').innerHTML=NZ.map(()=>`<g>${PFEIL}</g><circle fill="none" stroke="#7fe0ee"/>`).join('');
-function kulisseZeichnen(t){const g=$('dekopfeile').children;let rest=501,wurf=[],runde=Math.min(2,Math.floor(t/AUFN));
+function kulisseZeichnen(t){const g=$('dekopfeile').children
  NZ.forEach((d,i)=>{const p=(t-d.t)/FLUG,e=g[2*i],k=g[2*i+1],nach=t-d.t-FLUG,da=p>0&&t<d.weg+.35;e.style.display=da?'':'none';k.style.display=nach>0&&nach<.5?'':'none';
-  if(nach>=0){rest-=d.punkte;if(Math.floor(i/3)==runde)wurf.push(d.n)}
   if(da){/* von vorn unten auf die Scheibe zu: anfangs nah und gross, dann immer kleiner */
    const q=klemmen(p),s=1/(.17+.83*q),a=(s-1)/(1/.17-1),raus=klemmen((t-d.weg)/.35),wackeln=nach>0?9*Math.exp(-9*nach)*Math.sin(55*nach):0;
    e.setAttribute('transform',`translate(${d.x+a*(130-d.x)} ${d.y+a*(330-d.y)-46*Math.sin(Math.PI*q)*(1-q)+raus*70}) rotate(${d.dreh+wackeln-a*16}) scale(${s})`);e.style.opacity=(1-raus)*klemmen(p*5)}
   if(nach>0&&nach<.5){k.setAttribute('cx',d.x);k.setAttribute('cy',d.y);k.setAttribute('r',4+nach*56);k.setAttribute('stroke-width',4*(1-2*nach));k.style.opacity=1-2*nach}});
- const sieg=t>=JUBEL,text=sieg?'9-Darter!':wurf.join('  ')||'–';$('neun').classList.toggle('sieg',sieg);
- if($('nwurf').textContent!=text)$('nwurf').textContent=text;if($('nrest').textContent!=rest)$('nrest').textContent=rest;$('nrunde').textContent=sieg?'9 Darts':`Aufnahme ${runde+1}`;
  jubeln(t-JUBEL)}
 /* Jubel: Scheinwerfer, Konfetti und Publikum mit erhobenen Armen */
 function jubeln(t){const c=$('fest'),w=innerWidth,h=innerHeight,f=Math.min(2,devicePixelRatio||1);if(c.width!=Math.round(w*f)||c.height!=Math.round(h*f)){c.width=Math.round(w*f);c.height=Math.round(h*f)}
@@ -2143,7 +2135,7 @@ function jubeln(t){const c=$('fest'),w=innerWidth,h=innerHeight,f=Math.min(2,dev
   k.beginPath();k.moveTo(x-13,y+20);k.lineTo(x-23+arm*.4,y-4);k.lineTo(x-19+arm,y-30);k.moveTo(x+13,y+20);k.lineTo(x+23+arm*.4,y-4);k.lineTo(x+19+arm,y-30);k.stroke()}}
 let kAn=false,kZeit=0,kLetzte=0,kRuft=0,kPause=RUHIG.matches,ton=null;
 try{if(localStorage.kulissePause)kPause=localStorage.kulissePause=='1'}catch(e){}
-function kulisse(an){kAn=an;$('fest').style.display=$('neun').style.display=$('dekopfeile').style.display=an?'':'none';$('pause').textContent=kPause?'Animation abspielen':'Animation anhalten';$('ton').hidden=kPause;
+function kulisse(an){kAn=an;$('fest').style.display=$('dekopfeile').style.display=an?'':'none';$('pause').textContent=kPause?'Animation abspielen':'Animation anhalten';$('ton').hidden=kPause;
  cancelAnimationFrame(kRuft);kLetzte=0;if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
 function kSchritt(jetzt){const d=kLetzte?Math.min(.1,(jetzt-kLetzte)/1000):0,vor=kZeit;kLetzte=jetzt;kZeit=(kZeit+d)%ENDE;if(vor<JUBEL&&kZeit>=JUBEL)jubelTon();kulisseZeichnen(kZeit);kRuft=requestAnimationFrame(kSchritt)}
 $('pause').onclick=()=>{kPause=!kPause;try{localStorage.kulissePause=kPause?1:0}catch(e){}kulisse(kAn)};
