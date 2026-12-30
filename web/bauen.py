@@ -92,10 +92,13 @@ def bauen(ziel):
     def skripte(seite):
         return ("<script>\n", '<script src="peerjs.min.js"></script><script src="verbindung.js"></script>'
                               f'<script src="{seite}.js"></script>\n<script>\n')
-    (ziel / "index.html").write_text(ersetzen(
+    live = ersetzen(
         A.LIVE, skripte("anzeige"), ("</head>", '<link rel="stylesheet" href="stil.css"></head>'),
         ('<img src="qr.svg" ', '<img id="kqr" '), ("Mit dem Handy scannen (gleiches WLAN).", "Das Handy wird vorbereitet ..."),
-        ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')")), "utf-8")
+        ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')"),
+        ("$('oqr').src='qr.svg?online&'+Date.now()", "EasyDarts.qr($('oqr'),o.link)"))
+    (ziel / "index.html").write_text(live, "utf-8")
+    (ziel / "gast.html").write_text(ersetzen(live, ("const GAST=false", "const GAST=true")), "utf-8")
     (ziel / "kamera.html").write_text(ersetzen(
         A.KAMERA, skripte("kamera"),
         ("PC nicht erreichbar. Läuft das Programm noch?", "Die Anzeige antwortet nicht. Ist EasyDarts dort noch offen?"),
