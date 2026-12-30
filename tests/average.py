@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as t:
     aufnahme(s, "T20"); assert averages(s)[0] == (180.0, 180.0)              # laufende Aufnahme: ein Dart
     aufnahme(s, "20"); s.weiter(); assert averages(s)[0] == (80.0, 80.0)     # Fehlwurf nicht gesehen: drei Darts
     aufnahme(s, "20", "20", "20"); s.weiter()
-    assert s.stand()["spieler"][0]["finish"] is not None                     # Rest 90
+    assert s.stand()["finish"] is not None                                   # Rest 90
     aufnahme(s, "T20", "T20"); s.weiter()                                    # ueberworfen: 0 Punkte, drei Darts
     assert averages(s) == [(40.0, 40.0), (60.0, 60.0)]
     aufnahme(s, "20", "20", "20"); s.weiter()

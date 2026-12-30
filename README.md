@@ -26,16 +26,30 @@ als die Rückkamera. Stell das Handy dafür näher an die Scheibe.
 ## Average
 
 Die Anzeige zeigt für jeden Spieler den Average (Punkte je drei Darts) über das ganze Spiel, ab dem zweiten Leg darunter
-auch den des laufenden Legs. Links neben dem Namen steht der Weg zum Finish.
+auch den des laufenden Legs. Ist ein Finish möglich, erscheint unter den Darts der Wurfweg, und das nächste Feld
+leuchtet auf der Scheibe.
 
 Der Rest bleibt während der Aufnahme stehen, klein darunter steht „danach 441“. Sobald du die Darts ziehst, zählt er
 herunter.
 
+## Startseite und Modi
+
+Beim Öffnen wählst du auf der Startseite, was du spielen willst. Über „Menü“ kommst du aus jedem Spiel dorthin zurück,
+das laufende Spiel bleibt erhalten („Weiterspielen“).
+
+- **Online Modus:** gegen einen Freund an seiner eigenen Scheibe (siehe unten).
+- **Offline Modus:** 1 bis 8 Spieler an dieser Scheibe, mit oder ohne feste Zahl an Legs zum Sieg.
+- **Trainingsgames:** „Rund um die Uhr“ (1 bis 20, dann Bull), „Doppel-Training“ (Bob's 27) und „Highscore“
+  (zehn Aufnahmen). AutoDart merkt sich deinen Rekord je Spiel.
+- **Ranked Mode:** zwei Spieler, 501 mit Doppel aus. Der Sieger des Matches holt sich Wertungspunkte vom Verlierer
+  (Elo, Start bei 1000). Stufen: Bronze, Silber ab 950, Gold ab 1050, Platin ab 1150, Diamant ab 1250. Ein Spieler wird
+  an seinem Namen erkannt, abgebrochene Matches zählen nicht. Die Rangliste liegt nur auf deinem PC.
+
 ## Online spielen
 
-Auf der Live-Seite „Online spielen“ drücken und den QR-Code oder Link an einen Freund schicken. Er öffnet ihn im
+Auf der Startseite „Online Modus“ wählen und den QR-Code oder Link an einen Freund schicken. Er öffnet ihn im
 Browser, gibt seinen Namen ein und richtet sein Handy auf seine eigene Scheibe. Installieren muss er nichts: Dein PC
-wertet beide Kameras aus. Danach „Spiel einrichten“ drücken.
+wertet beide Kameras aus. Danach „Spiel starten“ drücken. Ist er verbunden, geht auch Ranked online.
 
 Der QR-Code erscheint erst, wenn der Link wirklich erreichbar ist. Cloudflare braucht dafür manchmal über 20 Minuten.
 

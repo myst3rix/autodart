@@ -11,7 +11,7 @@ Danach oeffnet sich die Live-Seite am PC. Dort den QR-Code mit dem Handy scannen
 Handy und PC muessen im selben WLAN sein. Alle Daten bleiben auf dem PC
 (autodart_daten.json neben diesem Skript).
 
-Online spielen: Auf der Live-Seite "Online spielen" druecken und den QR-Code oder Link dem
+Online spielen: Auf der Startseite "Online Modus" waehlen und den QR-Code oder Link dem
 Freund schicken. Er braucht nur einen Browser; seine Kamera wertet dieser PC mit aus.
 """
 import asyncio
@@ -924,9 +924,19 @@ def finish(rest, darts, doppel):
     return None
 
 
+TRAINING = {"uhr": "Rund um die Uhr", "bob": "Doppel-Training", "punkte": "Highscore"}
+HIGHSCORE_AUFNAHMEN = 10
+STUFEN = [(1250, "Diamant"), (1150, "Platin"), (1050, "Gold"), (950, "Silber"), (0, "Bronze")]
+
+
+def stufe(punkte):
+    return next(name for ab, name in STUFEN if punkte >= ab)
+
+
 class Spiel:
     def __init__(self):
         self.legs = []
+        self._merker = {}              # Rangliste und Rekorde vor dem laufenden Spiel
         if DATEN.exists():
             try:
                 self.legs = json.loads(DATEN.read_text("utf-8"))["legs"]
@@ -944,21 +954,38 @@ class Spiel:
     def leg(self):
         return self.legs[-1]
 
-    def neu(self, spieler, start, doppel, orte=None):
-        """orte: je Spieler 0 (Scheibe hier) oder 1 (Scheibe des Freundes)."""
+    def neu(self, spieler, start, doppel, orte=None, ziel_legs=0, ranked=False, training=None, beginnt=0):
+        """orte: je Spieler 0 (Scheibe hier) oder 1 (Scheibe des Freundes).
+        ziel_legs: so viele Legs gewinnen das Match, 0 spielt ohne Ende. training: Schluessel aus TRAINING."""
         nr = max((l["spiel"] for l in self.legs), default=0) + 1
         self.legs.append({"spiel": nr, "zeit": dt.datetime.now().isoformat(timespec="seconds"),
                           "spieler": spieler, "start": start, "doppel_aus": doppel,
-                          "beginnt": 0, "orte": orte or [0] * len(spieler), "aufnahmen": []})
+                          "beginnt": beginnt, "orte": orte or [0] * len(spieler),
+                          "ziel_legs": ziel_legs, "ranked": ranked, "training": training, "aufnahmen": []})
+
+    def zu_ende(self):
+        """Ist nicht nur das Leg, sondern das ganze Match oder Trainingsspiel vorbei?"""
+        l = self.leg
+        if l.get("training"):
+            return self.rechnen(l)[2] is not None
+        return self._match([x for x in self.legs if x["spiel"] == l["spiel"]])[1] is not None
 
     def naechstes_leg(self):
+        """Nach dem letzten Leg beginnt dasselbe Spiel von vorn (Revanche)."""
         l = self.leg
+        if self.zu_ende():
+            erstes = next(x for x in self.legs if x["spiel"] == l["spiel"])
+            self.neu(l["spieler"], l["start"], l["doppel_aus"], l.get("orte"), l.get("ziel_legs", 0),
+                     l.get("ranked", False), l.get("training"), (erstes["beginnt"] + 1) % len(l["spieler"]))
+            return
         self.legs.append({**l, "zeit": dt.datetime.now().isoformat(timespec="seconds"),
                           "beginnt": (l["beginnt"] + 1) % len(l["spieler"]), "aufnahmen": []})
 
     @staticmethod
     def rechnen(leg):
         """Spielt das Leg aus der Wurfliste nach - so stimmen auch Korrekturen immer."""
+        if leg.get("training"):
+            return Spiel._training_rechnen(leg)
         n = len(leg["spieler"])
         rest = [leg["start"]] * n
         zeilen, sieger = [], None
@@ -979,6 +1006,126 @@ class Spiel:
                            "rest": rest[a["spieler"]], "bust": bust, "zu": a["zu"],
                            "fertig": a["zu"] or bust or sieger is not None or len(a["darts"]) >= 3})
         return rest, zeilen, sieger
+
+    @staticmethod
+    def _training_rechnen(leg):
+        """Wie rechnen(), aber der "Rest" ist der Stand des Trainings: getroffene Zahlen oder Punkte."""
+        art, zeilen, ende = leg["training"], [], None
+        wert = 27 if art == "bob" else 0
+        for runde, a in enumerate(leg["aufnahmen"]):
+            vorher, voll = wert, a["zu"] or len(a["darts"]) >= 3
+            if art == "uhr":                       # 1 bis 20, dann Bull; Ring egal
+                for d in a["darts"]:
+                    if wert <= 20 and d["punkte"] == (wert + 1 if wert < 20 else 25) * d["mult"]:
+                        wert += 1
+                voll = voll or wert > 20
+                ende = 0 if wert > 20 else None
+            elif art == "bob":                     # Bob's 27: jede Runde ein Doppel, daneben kostet
+                feld = runde + 1 if runde < 20 else 25
+                treffer = sum(d["mult"] == 2 and d["punkte"] == 2 * feld for d in a["darts"])
+                wert += 2 * feld * (treffer or (-1 if voll else 0))
+                ende = 0 if voll and (runde >= 20 or wert <= 0) else None
+            else:
+                wert += sum(d["punkte"] for d in a["darts"])
+                ende = 0 if voll and runde + 1 >= HIGHSCORE_AUFNAHMEN else None
+            zeilen.append({"spieler": 0, "darts": a["darts"], "punkte": wert - vorher, "rest": wert,
+                           "bust": False, "zu": a["zu"], "fertig": voll})
+            if ende is not None:
+                break
+        return [wert], zeilen, ende
+
+    @staticmethod
+    def _match(legs):
+        """Gewonnene Legs je Spieler und der Sieger des Matches (oder None)."""
+        siege = [0] * len(legs[-1]["spieler"])
+        for x in legs:
+            s = Spiel.rechnen(x)[2]
+            if s is not None:
+                siege[s] += 1
+        ziel = legs[-1].get("ziel_legs", 0)
+        return siege, next((i for i, s in enumerate(siege) if ziel and s >= ziel), None)
+
+    def rangliste(self, vor=None):
+        """Wertung (Elo) aus allen beendeten Ranked-Matches, vor: nur Spiele mit kleinerer Nummer."""
+        spiele, stand = {}, {}
+        for l in self.legs:
+            if l.get("ranked") and (vor is None or l["spiel"] < vor):
+                spiele.setdefault(l["spiel"], []).append(l)
+        for legs in spiele.values():
+            sieger = self._match(legs)[1]
+            if sieger is None:                     # abgebrochen: zaehlt nicht
+                continue
+            zwei = [stand.setdefault(n.casefold(), {"punkte": 1000, "siege": 0, "spiele": 0})
+                    for n in legs[0]["spieler"]]
+            plus = self._elo(zwei[sieger]["punkte"], zwei[1 - sieger]["punkte"])
+            for i, z in enumerate(zwei):
+                z["name"] = legs[0]["spieler"][i]
+                z["punkte"] += plus if i == sieger else -plus
+                z["siege"] += i == sieger
+                z["spiele"] += 1
+        return stand
+
+    @staticmethod
+    def _elo(sieger, verlierer):
+        return round(32 / (1 + 10 ** ((sieger - verlierer) / 400)))
+
+    def _gemerkt(self, was, rechnen):
+        """Fruehere Spiele aendern sich nicht mehr: einmal je Leg rechnen reicht."""
+        if self._merker.get("legs") != len(self.legs):
+            self._merker = {"legs": len(self.legs)}
+        if was not in self._merker:
+            self._merker[was] = rechnen()
+        return self._merker[was]
+
+    def _ergebnis(self, leg):
+        """Zahl, mit der ein beendetes Training verglichen wird, sonst None."""
+        rest, zeilen, ende = self.rechnen(leg)
+        if ende is None:
+            return None
+        return self._ausbeute(0, zeilen, ende)[1] if leg["training"] == "uhr" else rest[0]
+
+    def rekord(self, art, name, legs):
+        werte = [self._ergebnis(l) for l in legs
+                 if l.get("training") == art and l["spieler"][0].casefold() == name.casefold()]
+        werte = [w for w in werte if w is not None]
+        return (min if art == "uhr" else max)(werte) if werte else None
+
+    def menue(self):
+        """Was die Startseite ausser dem Spielstand braucht."""
+        namen, letzte = {}, None
+        for l in reversed(self.legs):
+            hier = [n for n, o in zip(l["spieler"], l.get("orte") or [0] * len(l["spieler"])) if o == 0]
+            for n in hier:
+                namen.setdefault(n.casefold(), n)
+            if not l.get("training") and not letzte:
+                letzte = {"spieler": hier, "start": l["start"], "doppel_aus": l["doppel_aus"],
+                          "ziel_legs": l.get("ziel_legs", 0)}
+        liste = sorted(self.rangliste().values(), key=lambda z: -z["punkte"])
+        return {"rangliste": [{**z, "stufe": stufe(z["punkte"])} for z in liste], "namen": list(namen.values())[:20],
+                "letzte": letzte, "rekorde": {n: {a: self.rekord(a, n, self.legs) for a in TRAINING}
+                                              for n in list(namen.values())[:20]}}
+
+    def _training_stand(self, l, rest, zeilen, ende, offen):
+        art, wert, name = l["training"], rest[0], l["spieler"][0]
+        punkte, darts = self._ausbeute(0, zeilen, ende)
+        uebrig = 0 if ende is not None or (offen and offen["fertig"]) else 3 - len(offen["darts"]) if offen else 3
+        runde = max(1, len(zeilen) + (0 if offen or ende is not None else 1))
+        rekord = self._gemerkt("rekord", lambda: self.rekord(art, name, self.legs[:-1]))
+        ergebnis = self._ergebnis(l)
+        t = {"art": art, "titel": TRAINING[art], "rekord": rekord, "ergebnis": ergebnis,
+             "neuer_rekord": ergebnis is not None and rekord is not None
+             and (ergebnis < rekord if art == "uhr" else ergebnis > rekord)}
+        if art == "uhr":
+            weg = [str(z) if z <= 20 else "Bull" for z in range(wert + 1, 22)][:uebrig]
+            t.update(gross="Ziel", spalte="Darts", wert=darts)
+            return t, weg, "Fertig" if wert > 20 else str(wert + 1) if wert < 20 else "Bull"
+        if art == "bob":
+            weg = [f"D{runde}" if runde <= 20 else "Bull"] * min(uebrig, 1)
+            t.update(gross="Punkte", spalte="Runde", wert=f"{runde}/21")
+        else:
+            weg = []
+            t.update(gross="Punkte", spalte="Aufnahme", wert=f"{runde}/{HIGHSCORE_AUFNAHMEN}")
+        return t, weg, wert
 
     def fertig(self):
         z = self.rechnen(self.leg)[1]
@@ -1042,30 +1189,39 @@ class Spiel:
         offen = zeilen[-1] if zeilen and not zeilen[-1]["zu"] else None
         dran = (offen["spieler"] if offen else
                 (zeilen[-1]["spieler"] + 1) % n if zeilen else l["beginnt"])
-        siege, im_leg, im_spiel = [0] * n, [(0, 0)] * n, [(0, 0)] * n
-        for x in self.legs:
-            if x["spiel"] == l["spiel"]:
-                _, xz, s = self.rechnen(x)
-                if s is not None:
-                    siege[s] += 1
-                im_leg = [self._ausbeute(i, xz, s) for i in range(n)]      # am Ende: das aktuelle Leg
-                im_spiel = [(a + c, b + d) for (a, b), (c, d) in zip(im_spiel, im_leg)]
+        im_leg, im_spiel = [(0, 0)] * n, [(0, 0)] * n
+        dieses = [x for x in self.legs if x["spiel"] == l["spiel"]]
+        siege, match_sieger = self._match(dieses)
+        for x in dieses:
+            _, xz, s = self.rechnen(x)
+            im_leg = [self._ausbeute(i, xz, s) for i in range(n)]          # am Ende: das aktuelle Leg
+            im_spiel = [(a + c, b + d) for (a, b), (c, d) in zip(im_spiel, im_leg)]
 
         def average(punkte, darts):
             return round(punkte / darts * 3, 1) if darts else None
         spieler = [{"name": name, "rest": rest[i], "legs": siege[i],
                     "average": average(*im_spiel[i]), "average_leg": average(*im_leg[i]),
-                    "hoechste": max((x["punkte"] for x in zeilen if x["spieler"] == i), default=0),
-                    "finish": finish(rest[i], 3, l["doppel_aus"]) if sieger is None and i != dran else None}
+                    "elo": None}
                    for i, name in enumerate(l["spieler"])]
+        if l.get("ranked"):
+            alt = self._gemerkt("rang", lambda: self.rangliste(l["spiel"]))
+            elo = [alt.get(p["name"].casefold(), {"punkte": 1000})["punkte"] for p in spieler]
+            for i, p in enumerate(spieler):
+                plus = 0
+                if match_sieger is not None:
+                    plus = self._elo(elo[match_sieger], elo[1 - match_sieger]) * (1 if i == match_sieger else -1)
+                p["elo"] = {"punkte": elo[i] + plus, "plus": plus, "stufe": stufe(elo[i] + plus)}
         uebrig = 3 - len(offen["darts"]) if offen else 3
-        weg = None
-        if sieger is None and uebrig and not (offen and offen["fertig"]):
+        weg = training = None
+        if l.get("training"):
+            training, weg, spieler[0]["rest"] = self._training_stand(l, rest, zeilen, sieger, offen)
+        elif sieger is None and uebrig and not (offen and offen["fertig"]):
             weg = finish(rest[dran], uebrig, l["doppel_aus"])
-            spieler[dran]["finish"] = weg
-        return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen,
-                "finish": weg, "leg_nr": sum(x["spiel"] == l["spiel"] for x in self.legs), "start": l["start"], "doppel_aus": l["doppel_aus"],
-                "verlauf": [z for z in zeilen if z["zu"]][::-1][:40]}
+        return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen, "finish": weg,
+                "spiel": l["spiel"], "leg_nr": len(dieses), "start": l["start"], "doppel_aus": l["doppel_aus"],
+                "ziel_legs": l.get("ziel_legs", 0), "ranked": bool(l.get("ranked")), "training": training,
+                "match_sieger": match_sieger, "ende": match_sieger is not None or bool(training and sieger == 0),
+                "begonnen": any(a["darts"] for x in dieses for a in x["aufnahmen"])}
 
     def als_csv(self):
         out = io.StringIO()
@@ -1078,7 +1234,7 @@ class Spiel:
                 name = l["spieler"][z["spieler"]]
                 if name[:1] in "=+-@":
                     name = "'" + name
-                w.writerow([l["spiel"], l["zeit"], l["start"], i, name, *darts[:3],
+                w.writerow([l["spiel"], l["zeit"], TRAINING.get(l.get("training"), l["start"]), i, name, *darts[:3],
                             z["punkte"], z["rest"], "ja" if z["bust"] else ""])
         return out.getvalue()
 
@@ -1342,21 +1498,36 @@ async def api_leer(req):
 async def api_spiel(req):
     b = await req.json()
     namen = [str(n).strip()[:24] for n in b.get("spieler", []) if str(n).strip()][:8]
-    start = b.get("start")
-    if not namen or start not in (170, 301, 501, 701):
+    ranked, training = bool(b.get("ranked")), b.get("training")
+    start, doppel, ziel = b.get("start"), bool(b.get("doppel_aus", True)), b.get("ziel_legs", 0)
+    if ranked:                         # fuer alle gleich, sonst waere die Wertung nicht vergleichbar
+        start, doppel = 501, True
+    if training is not None:
+        start, ranked, ziel = 0, False, 0
+        if training not in TRAINING or len(namen) != 1 or b.get("online"):
+            return web.json_response({"fehler": "Beim Training spielt genau eine Person."}, status=400)
+    elif not namen or start not in (170, 301, 501, 701):
         return web.json_response({"fehler": "Mindestens ein Name und eine gültige Punktzahl."}, status=400)
+    if ziel not in range(0, 8) or (ranked and not ziel):
+        return web.json_response({"fehler": "Ungültige Zahl an Legs."}, status=400)
     orte = [HIER] * len(namen)
     if b.get("online"):
         if online.status != "an" or not online.freund:
             return web.json_response({"fehler": "Es ist noch niemand verbunden."}, status=400)
         namen.append(online.freund)
         orte.append(FREUND)
-    spiel.neu(namen, start, bool(b.get("doppel_aus", True)), orte)
+    if ranked and (len(namen) != 2 or namen[0].casefold() == namen[1].casefold()):
+        return web.json_response({"fehler": "Ranked braucht zwei verschiedene Namen."}, status=400)
+    spiel.neu(namen, start, doppel, orte, ziel, ranked, training)
     for p in plaetze:
         p.auge.ziehen_abwarten()
     spiel.speichern()
     melden()
     return web.json_response({"ok": True})
+
+
+async def api_menue(req):
+    return web.json_response(spiel.menue(), headers={"Cache-Control": "no-store"})
 
 
 def gast_darf(typ):
@@ -1721,12 +1892,11 @@ button:disabled{opacity:.4;cursor:default}
 
 LIVE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart</title><style>""" + STIL + """
-main{max-width:1320px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:24px}
+#match{max-width:1320px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:24px}
 header{max-width:1320px;margin:auto;padding:14px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h2{font-size:16px;margin:24px 0 8px}
 #kstat{color:var(--matt);margin-right:auto}#kstat.an{color:var(--hell)}
-#tafel{grid-column:1/-1;overflow:clip;transition:padding-left .35s;--sp:minmax(0,1fr) clamp(96px,14vw,190px) clamp(54px,8vw,110px) clamp(104px,17vw,230px)}
-#tafel.weg{padding-left:clamp(120px,15vw,200px)}
+#tafel{grid-column:1/-1;overflow:clip;--sp:minmax(0,1fr) clamp(96px,14vw,190px) clamp(54px,8vw,110px) clamp(104px,17vw,230px)}
 .tk,.tz{display:grid;grid-template-columns:var(--sp);align-items:center}
 .tk,.tf{font-size:clamp(15px,1.9vw,24px);padding:10px 0}
 .tk{border-radius:8px 8px 0 0;text-align:center;background:linear-gradient(115deg,#0000 52%,#7a2fb8b0 58%,#2b5fd0b0 68%,#0000 74%,#c13bc060 84%,#0000 92%),linear-gradient(180deg,#2a2d40,#171926)}
@@ -1734,21 +1904,19 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 .tz{position:relative;background:linear-gradient(180deg,#1d2030,#12141f);text-align:center;font-size:clamp(24px,3.6vw,50px);line-height:1.1}
 .tz>*{min-width:0}
 .tn{align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:var(--platte);color:var(--tinte);text-align:left;padding:10px 12px 10px 26px;min-height:clamp(76px,9.5vw,128px)}
-.tz+.tz .tn{border-top:1px solid #8d96b3}.tz+.tz>:not(.tn):not(.tw){border-top:1px solid #343a52}
-.tz>:not(.tn):not(.tw){align-self:stretch;display:grid;place-content:center}
+.tz+.tz .tn{border-top:1px solid #8d96b3}.tz+.tz>:not(.tn){border-top:1px solid #343a52}
+.tz>:not(.tn){align-self:stretch;display:grid;place-content:center}
 .tn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tz small{display:block;font-size:clamp(13px,1.3vw,16px);line-height:1.35;color:var(--matt)}.tn small{color:#48506e}
 .tr small{font-weight:400}.tr{color:var(--cyan);font-size:clamp(46px,7.6vw,104px);font-weight:700;line-height:1}
 .tz.dran .tn::before{content:"";position:absolute;left:0;top:50%;margin-top:-13px;border:13px solid transparent;border-left-color:var(--pink);border-right:0}
-.tw{position:absolute;right:100%;top:10%;bottom:10%;margin-right:6px;padding:0 14px;display:grid;place-items:center;white-space:nowrap;font-size:clamp(16px,1.9vw,25px);background:#232637;border-radius:4px;color:#8f97b0}
-.tz.dran .tw{color:var(--hell);background:#343952}.tn .twk{display:none;font-weight:600}
 .tf{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:10px 14px 10px 26px;border-radius:0 0 8px 8px;background:linear-gradient(180deg,#2a2d40,#171926)}
 .marke{font-weight:700;white-space:nowrap}.marke i{font-style:normal;background:var(--hell);color:var(--tinte);padding:0 6px;margin-left:4px}
 #tafel.viele .tn{min-height:62px;padding-block:5px}#tafel.viele .tz{font-size:clamp(20px,2.4vw,32px)}#tafel.viele .tr{font-size:clamp(32px,4vw,54px)}
-@media(max-width:700px){#tafel{--sp:minmax(0,1fr) 82px 40px 92px}#tafel.weg{padding-left:0}.tw{display:none}.tn .twk{display:block}.tn,.tk>:first-child,.tf{padding-left:18px}}
+@media(max-width:700px){#tafel{--sp:minmax(0,1fr) 78px 50px 92px}.tn,.tk>:first-child,.tf{padding-left:18px}}
 @keyframes wurf{0%{transform:scale(2.4);opacity:0;color:var(--cyan)}45%{transform:scale(.9);opacity:1;color:var(--cyan)}65%{transform:scale(1.08)}100%{transform:none}}
 #aufnahme .neu{display:block;animation:wurf .6s ease-out both}
-@media(prefers-reduced-motion:reduce){#tafel{transition:none}#aufnahme .neu{animation:none}}
+@media(prefers-reduced-motion:reduce){#aufnahme .neu,#weg,#weg *,#weg::before,#zielfeld{animation:none!important}}
 #aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-bottom:14px}
 #aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:6px;font-weight:600}
 #aufnahme>:last-child{background:var(--platte);color:var(--tinte)}
@@ -1756,55 +1924,101 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 .knoepfe{display:flex;gap:10px;flex-wrap:wrap}
 #board{width:100%;display:block;cursor:crosshair;touch-action:manipulation}
 #cam{width:100%;border-radius:10px;display:block;background:#000}
-table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--linie)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--linie)}
 th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
-#board.weg{display:none}#empfang{max-width:480px;margin:24px auto 0;padding:0 16px}#empfang label{display:block;margin-bottom:14px}#empfang input{width:100%;margin-top:4px}
+#board.weg{display:none}#kamerabox h2:first-child{margin-top:24px}#empfang{max-width:480px;margin:24px auto 0;padding:0 16px}#empfang label{display:block;margin-bottom:14px}#empfang input{width:100%;margin-top:4px}
 #oqr{width:min(260px,100%);background:#fff;border-radius:8px;display:block;margin:0 auto 12px}a{color:var(--hell)}
 #koppeln{display:flex;gap:16px;align-items:center;background:var(--flaeche);border-radius:10px;padding:14px}
 #koppeln img{width:132px;background:#fff;border-radius:6px;flex:none}#koppeln p{margin:0 0 6px;overflow-wrap:anywhere}
-dialog{background:var(--grund);color:inherit;border:1px solid var(--linie);border-radius:12px;padding:22px;width:min(440px,92vw)}
-dialog::backdrop{background:#000a}dialog label{display:block;margin-bottom:14px}
-dialog input:not([type=checkbox]),dialog select{width:100%;margin-top:4px}
-dialog input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:middle}
 [hidden]{display:none!important}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){#match{grid-template-columns:minmax(0,1fr)}}
+/* Wurfweg: Glastropfen ueber farbigem Licht */
+#weg{position:relative;isolation:isolate;overflow:hidden;margin-top:22px;border-radius:30px;padding:20px 24px 24px;background:#12152a;animation:auf .45s ease-out}
+#weg::before{content:"";position:absolute;inset:-45%;z-index:-1;background:radial-gradient(circle at 26% 62%,#8a2fd0 0,#0000 27%),radial-gradient(circle at 50% 36%,#2766e8 0,#0000 28%),radial-gradient(circle at 72% 60%,#17a9bf 0,#0000 25%),radial-gradient(circle at 62% 72%,#c935b5 0,#0000 20%);animation:treiben 16s ease-in-out infinite alternate}
+#wegtitel{margin:0 0 14px;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;text-shadow:0 1px 8px #0008}#wegtitel b{font-size:30px;line-height:1}
+#wegliste{list-style:none;margin:0;padding:0;display:flex;gap:14px}
+#wegliste li,.glas{position:relative;overflow:hidden;border:1px solid #ffffff4d;background:linear-gradient(140deg,#ffffff52,#ffffff14 38%,#ffffff0a 62%,#ffffff33);-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);
+box-shadow:inset 0 1.5px 1px #ffffffb3,inset 0 -1px 1px #ffffff40,inset 0 -14px 24px #ffffff14,0 14px 30px #04061280}
+#wegliste li{flex:1;min-width:0;border-radius:26px;padding:18px 8px 16px;text-align:center;animation:tropfen .55s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(var(--i)*80ms)}
+#wegliste li::before{content:"";position:absolute;left:8%;right:8%;top:4px;height:34%;border-radius:999px;background:linear-gradient(#ffffff33,#fff0)}
+#wegliste b{position:relative;display:block;font-size:clamp(30px,4.4vw,56px);line-height:1.05;font-weight:700;text-shadow:0 2px 10px #0007}
+#wegliste small{position:relative;font-size:15px;color:#f3f5fb;text-shadow:0 1px 6px #0009}
+#wegliste li.schluss{border-color:#a5f0fa;background:linear-gradient(140deg,#c9f8ff8c,#5fd9eb3d 45%,#3bb9d02e 65%,#c9f8ff61)}
+@keyframes tropfen{from{transform:scale(.7);opacity:0}}@keyframes auf{from{opacity:0}}@keyframes treiben{to{transform:translate(5%,-5%) rotate(14deg)}}
+#zielfeld{fill:#7fe0eeb3;stroke:var(--cyan);stroke-width:2.5;pointer-events:none;animation:blinken 1.6s ease-in-out infinite alternate}@keyframes blinken{to{opacity:.35}}
+/* Startseite */
+.knopf{display:inline-flex;align-items:center;text-decoration:none;color:var(--hell);background:var(--flaeche);border:1px solid var(--linie);border-radius:6px;padding:10px 14px;min-height:44px}.knopf:hover{border-color:var(--hell)}
+#start{position:relative;max-width:1320px;margin:auto;padding:10px 16px 40px}
+#deko{position:fixed;z-index:-1;width:min(900px,120vw);right:max(-260px,-22vw);top:50%;transform:translateY(-50%) rotate(-9deg);opacity:.55;pointer-events:none}
+#logo{font-size:clamp(46px,8vw,104px);line-height:1;margin:clamp(8px,4vh,48px) 0 clamp(18px,4vh,40px);letter-spacing:-.02em}#logo i{padding:0 .14em .04em;margin-left:.06em}
+#modi{display:grid;max-width:1080px;border-radius:8px;overflow:hidden}
+.modus{position:relative;display:grid;grid-template-columns:minmax(0,1fr) clamp(118px,27vw,300px);color:inherit;text-decoration:none}
+.modus+.modus{border-top:1px solid #8d96b3}
+.modus>span{padding:14px 18px 14px 30px;min-height:clamp(84px,12vh,118px);display:flex;flex-direction:column;justify-content:center;background:var(--platte);color:var(--tinte)}
+.modus b{font-size:clamp(23px,3.3vw,40px);font-weight:600;line-height:1.15}.modus small{font-size:clamp(14px,1.4vw,17px);color:#48506e}
+.modus>span:last-child{background:#141726b8;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--cyan);font-size:clamp(15px,1.7vw,21px);padding:12px 16px;text-align:center;align-items:center}
+.modus::before{content:"";position:absolute;left:0;top:50%;margin-top:-13px;border:13px solid transparent;border-left-color:var(--pink);border-right:0;transform:translateX(-14px);transition:transform .16s}
+.modus:hover::before,.modus:focus-visible::before{transform:none}.modus:focus-visible{outline-offset:-4px;outline-color:var(--pink)}.modus:hover>span:first-child{background:#fff}
+#fortsetzen{display:flex;width:100%;max-width:1080px;margin-bottom:18px;border-radius:22px;padding:16px 24px;gap:6px 20px;align-items:center;flex-wrap:wrap;text-align:left;background-color:#3b2b86}#fortsetzen b{font-size:21px}#fortsetzen span{color:#e4e8f6}
+#startkamera{max-width:560px;margin-top:22px}.csv{display:inline-block;margin-top:22px;color:var(--matt)}
+#einrichten{max-width:1080px;margin-top:14px}#einrichten .tk{display:flex;gap:18px;align-items:center;padding:8px 14px;text-align:left}#einrichten .tk .knopf{padding:8px 14px;font-size:16px}#einrichten h2{margin:0;font-size:clamp(22px,3vw,34px);font-weight:600;padding:0}#einrichten h2:focus{outline:0}
+.brett{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:32px;padding:26px;background:#141726;border-radius:0 0 8px 8px}
+.brett h3{margin:0 0 12px;font-size:18px}fieldset{border:0;padding:0;margin:0 0 22px;min-width:0}legend,.brett label.f{padding:0;margin-bottom:8px;color:var(--matt)}
+.namen{display:flex;gap:8px;margin-bottom:8px}.namen input{flex:1;min-width:0;font-size:19px}
+.reihe{display:flex;flex-wrap:wrap;gap:8px}.reihe label,.spiele label{position:relative;cursor:pointer}.reihe input,.spiele input{position:absolute;inset:0;opacity:0;min-height:0;cursor:pointer}
+.reihe span{display:grid;place-items:center;min-width:64px;min-height:46px;padding:6px 14px;border:1px solid var(--linie);border-radius:6px;background:var(--flaeche)}
+.spiele label{display:block;margin-bottom:8px}.spiele span{display:block;border:1px solid var(--linie);border-radius:6px;background:var(--flaeche);padding:12px 16px}.spiele b{display:block;font-size:20px}.spiele small{font-size:15px;color:var(--matt)}
+input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff}input:checked+span small{color:#48506e}input:focus-visible+span{outline:3px solid var(--cyan);outline-offset:2px}.reihe label:hover span,.spiele label:hover span{border-color:var(--hell)}
+.haken{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.haken input{min-height:0;width:22px;height:22px;accent-color:var(--cyan)}
+#fehler{color:#ff9d9d;margin:0 0 12px}#los{font-size:20px;padding:12px 28px}#olink{width:100%;margin:4px 0 12px}
+@media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko{opacity:.3}}
 </style></head><body>
 <header><h1>AutoDart</h1><span id="kstat" role="status"></span>
-<button id="online">Online spielen</button><button id="neu">Neues Spiel</button><button id="csv">Würfe als CSV</button></header>
+<a class="knopf" id="zumenue" href="#">Menü</a></header>
 <section id="empfang" hidden><h2>Einladung zum Darts</h2>
 <form id="beitritt"><p>Wirf an deiner eigenen Scheibe. Beide sehen denselben Spielstand.</p>
 <label>Dein Name<input id="gastname" maxlength="24" autocomplete="nickname" required></label><button class="haupt">Mitspielen</button></form>
 <p id="warten" role="status" hidden></p></section>
-<main><section id="tafel" class="zahl" aria-label="Spielstand">
-<div class="tk"><span id="runde"></span><span>Average</span><span>Legs</span><span>Rest</span></div>
+<main id="start" hidden><svg id="deko" viewBox="-205 -205 410 410" aria-hidden="true"></svg>
+<div id="menue"><p id="logo" class="marke" aria-hidden="true">auto<i>dart</i></p>
+<a id="fortsetzen" class="knopf glas" href="#spiel" hidden><b>Weiterspielen</b><span id="fstand"></span></a>
+<nav id="modi" aria-label="Spielmodus wählen">
+<a class="modus" href="#online" id="monline"><span><b>Online Modus</b><small>Gegen einen Freund, jeder an seiner eigenen Scheibe</small></span><span id="ostand"></span></a>
+<a class="modus" href="#offline"><span><b>Offline Modus</b><small>Alle werfen auf diese Scheibe</small></span><span>1 bis 8 Spieler</span></a>
+<a class="modus" href="#training"><span><b>Trainingsgames</b><small>Allein üben und den eigenen Rekord schlagen</small></span><span>3 Spiele</span></a>
+<a class="modus" href="#ranked"><span><b>Ranked Mode</b><small>501 Doppel aus, jedes Match zählt für die Rangliste</small></span><span id="rstand"></span></a></nav>
+<div id="startkamera"></div><a class="csv" href="export.csv">Alle Würfe als CSV laden</a></div>
+<div id="einrichten" hidden><div class="tk"><a class="knopf" href="#">Zurück</a><h2 id="etitel" tabindex="-1"></h2></div>
+<div class="brett"><form id="form"><fieldset id="fspiele" class="spiele"><legend>Trainingsspiel</legend><div></div></fieldset>
+<fieldset><legend id="nlegende">Spieler</legend><div id="namen"></div><button type="button" id="plus">Spieler hinzufügen</button>
+<label class="haken" id="fzeile" hidden><input type="checkbox" id="mitfreund"> <span id="ofreund"></span></label></fieldset>
+<fieldset id="fpunkte"><legend>Punkte</legend><div class="reihe"></div></fieldset>
+<fieldset id="flegs"><legend>Legs zum Sieg</legend><div class="reihe"></div></fieldset>
+<label class="haken" id="fdopp" style="margin-bottom:18px"><input type="checkbox" id="dopp" checked> Mit Doppel beenden</label>
+<p id="fehler" role="alert" hidden></p><button class="haupt" id="los">Spiel starten</button><datalist id="bekannt"></datalist></form>
+<aside><div id="einladen"><h3>Dein Freund</h3><p id="otext" role="status"></p>
+<div id="einladung"><img id="oqr" alt="QR-Code zum Mitspielen"><p>Dein Freund scannt den Code oder öffnet den Link. Er braucht nur ein Handy und seine eigene Scheibe.</p>
+<label>Link<input id="olink" readonly></label></div>
+<div class="knoepfe"><button id="okopie">Link kopieren</button><button class="haupt" id="onochmal"></button><button id="oende">Verbindung beenden</button></div></div>
+<div id="tabelle"><h3 id="ttitel"></h3><table class="zahl"><thead><tr id="tkopf"></tr></thead><tbody id="tzeilen"></tbody></table><p id="tleer"></p></div></aside></div></div></main>
+<main id="match" hidden><section id="tafel" class="zahl" aria-label="Spielstand">
+<div class="tk"><span id="runde"></span><span id="s1"></span><span id="s2"></span><span id="s3"></span></div>
 <div id="spieler"></div>
 <div class="tf"><span id="hinweis" aria-live="polite"></span><span class="marke" aria-hidden="true">auto<i>dart</i></span></div>
 </section><section id="spielfeld">
 <div id="aufnahme" class="zahl"></div>
 <div class="knoepfe"><button class="haupt" id="weiter">Nächster Spieler</button>
 <button id="leg" class="haupt" hidden>Nächstes Leg</button>
-<button id="null">Fehlwurf</button><button id="zurueck">Letzten Dart zurücknehmen</button></div>
-<h2>Verlauf</h2><table><thead><tr><th>Spieler</th><th>Darts</th><th class="r">Punkte</th><th class="r">Rest</th></tr></thead><tbody id="verlauf"></tbody></table>
+<button id="null">Fehlwurf</button><button id="zurueck">Letzten Dart zurücknehmen</button><a class="knopf" id="fertigmenue" href="#" hidden>Zum Menü</a></div>
+<div id="weg" class="zahl" hidden><p id="wegtitel"></p><ol id="wegliste"></ol></div>
 </section><section>
 <svg id="board" viewBox="-205 -205 410 410" role="img" aria-label="Dartscheibe, antippen um einen Wurf einzutragen"></svg>
-<h2>Kamera</h2>
+<div id="matchkamera"><div id="kamerabox"><h2>Kamera</h2>
 <div id="koppeln"><img src="qr.svg" alt="QR-Code für die Kameraseite"><div><p id="scan">Mit dem Handy scannen (gleiches WLAN).</p>
 <p><a id="hierkamera" href="kamera" hidden>Kamera auf diesem Gerät öffnen</a></p>
 <p id="adr"></p><p id="warnung" style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
-<img id="cam" alt="Livebild der Handykamera" hidden>
+<img id="cam" alt="Livebild der Handykamera" hidden></div></div>
 </section></main>
-<dialog id="odlg"><h2 style="margin-top:0">Online spielen</h2>
-<p id="otext" role="status"></p>
-<div id="einladung" hidden><img id="oqr" alt="QR-Code zum Mitspielen"><p>Dein Freund scannt den Code oder öffnet den Link. Er braucht nur ein Handy und seine eigene Scheibe.</p>
-<label>Link<input id="olink" readonly></label></div>
-<div class="knoepfe"><button class="haupt" id="ospiel" hidden>Spiel einrichten</button><button id="okopie" hidden>Link kopieren</button>
-<button class="haupt" id="onochmal" hidden>Noch einmal versuchen</button><button id="oende" hidden>Verbindung beenden</button><button id="ozu">Schließen</button></div></dialog>
-<dialog id="dlg"><form method="dialog"><h2 style="margin-top:0">Neues Spiel</h2>
-<label>Spieler, durch Komma getrennt<input id="namen"></label>
-<label>Punkte<select id="start"><option>301</option><option selected>501</option><option>701</option><option>170</option></select></label>
-<label><input type="checkbox" id="dopp" checked> Mit Doppel beenden</label>
-<label id="ozeile" hidden><input type="checkbox" id="mitfreund"> <span id="ofreund"></span></label>
-<div class="knoepfe"><button class="haupt" id="los" value="ok">Spiel starten</button><button value="nein" formnovalidate>Abbrechen</button></div></form></dialog>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
@@ -1817,41 +2031,86 @@ let b='<circle r="203" fill="#07080e"/>';
 Z.forEach((z,i)=>{const d=i%2==0,g=d?'#15171d':'#ecdfc0',f=d?'#cf3a32':'#23834f';
 b+=seg(i,15.9,99,g)+seg(i,99,107,f)+seg(i,107,162,g)+seg(i,162,170,f);
 const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f3f5fb" font-size="20" font-weight="600" text-anchor="middle" dominant-baseline="central">${z}</text>`});
-b+='<circle r="15.9" fill="#23834f" stroke="#8d8f88" stroke-width=".7"/><circle r="6.35" fill="#cf3a32" stroke="#8d8f88" stroke-width=".7"/><g id="treffer"></g>';
-$('board').innerHTML=b;
+b+='<circle r="15.9" fill="#23834f" stroke="#8d8f88" stroke-width=".7"/><circle r="6.35" fill="#cf3a32" stroke="#8d8f88" stroke-width=".7"/>';
+$('deko').innerHTML=b;$('board').innerHTML=b+'<g id="zielfeld"></g><g id="treffer"></g>';
 const darf=()=>!GAST||S&&!S.wartet&&S.orte[S.dran]==1;
 $('board').onclick=e=>{if(!darf())return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());
  if(wahl!=null){api('aktion',{typ:'korrektur',i:wahl,x:p.x,y:p.y});wahl=null}else api('aktion',{typ:'wurf',x:p.x,y:p.y})};
 $('null').onclick=()=>{api('aktion',wahl!=null?{typ:'korrektur',i:wahl,x:0,y:200}:{typ:'wurf',x:0,y:200});wahl=null};
 for(const t of['weiter','zurueck','leg'])$(t).onclick=()=>{wahl=null;api('aktion',{typ:t})};
-$('csv').onclick=()=>{location.href='export.csv'};
 const verbunden=()=>!GAST&&S.online.status=='an'&&S.online.freund;
-$('neu').onclick=()=>{const f=verbunden(),schon=S.orte.includes(1),hier=S.spieler.filter((p,i)=>S.orte[i]==0).map(p=>p.name);
- $('ozeile').hidden=!f;$('mitfreund').checked=!!f;$('ofreund').textContent=f?`Online gegen ${f}`:'';
- $('namen').value=(f&&!schon?hier.slice(0,1):hier).join(', ');$('start').value=S.start;$('dopp').checked=S.doppel_aus;$('dlg').showModal()};
-$('los').onclick=e=>{const n=$('namen').value.split(',').map(s=>s.trim()).filter(Boolean);
- if(!n.length){e.preventDefault();$('namen').focus();return}
- api('spiel',{spieler:n,start:+$('start').value,doppel_aus:$('dopp').checked,online:!!verbunden()&&$('mitfreund').checked})};
+/* Startseite: Die Adresse (#online, #spiel ...) sagt, was zu sehen ist. So geht auch die Zurueck-Taste */
+const SPIELE={uhr:['Rund um die Uhr','Triff 1 bis 20 der Reihe nach, dann das Bull. Je weniger Darts, desto besser.'],
+ bob:['Doppel-Training',"Bob's 27: jede Runde drei Darts auf das nächste Doppel. Treffer geben Punkte, drei Fehlwürfe kosten welche."],
+ punkte:['Highscore','Zehn Aufnahmen, so viele Punkte wie möglich.']};
+const TITEL={online:'Online Modus',offline:'Offline Modus',training:'Trainingsgames',ranked:'Ranked Mode'};
+let ansicht='',M=null;
+const wahlfeld=(id,name,werte,an)=>$(id).querySelector('div').replaceChildren(...werte.map(([w,...t])=>{const l=el('label'),i=el('input'),x=el('span');
+ i.type='radio';i.name=name;i.value=w;i.checked=w==an;if(t[1])x.append(el('b',t[0]),el('small',t[1]));else x.textContent=t[0];l.append(i,x);return l}));
+const gewaehlt=n=>$('form').elements[n]&&$('form').elements[n].value;
+const mitFreund=()=>ansicht=='online'||ansicht=='ranked'&&!!verbunden()&&$('mitfreund').checked;
+const plaetzeFrei=()=>({online:7,offline:8,training:1,ranked:mitFreund()?1:2})[ansicht];
+function namenZeigen(werte,neu){const max=plaetzeFrei(),min=ansicht=='ranked'?max:1;werte=werte.slice(0,max);while(werte.length<min)werte.push('');
+ $('namen').replaceChildren(...werte.map((w,i)=>{const d=el('div',null,'namen'),e=el('input');e.value=w;e.maxLength=24;e.required=true;e.setAttribute('list','bekannt');e.autocomplete='off';e.setAttribute('aria-label',`Name Spieler ${i+1}`);d.append(e);
+  if(werte.length>min){const x=el('button','Entfernen');x.type='button';x.onclick=()=>namenZeigen(namen().filter((_,k)=>k!=i));d.append(x)}return d}));
+ $('plus').hidden=werte.length>=max;if(neu)$('namen').lastChild.firstChild.focus()}
+const namen=()=>[...$('namen').querySelectorAll('input')].map(e=>e.value.trim());
+$('plus').onclick=()=>namenZeigen([...namen(),''],true);
+$('mitfreund').onchange=()=>namenZeigen(namen());
+async function ansichtZeigen(){const neu=GAST?'spiel':location.hash.slice(1);ansicht=neu=='spiel'||TITEL[neu]?neu:'';
+ const m=ansicht=='spiel';if(!GAST){$('match').hidden=!m;$('start').hidden=m;$('zumenue').hidden=!m}
+ $('menue').hidden=ansicht!='';$('einrichten').hidden=!TITEL[ansicht];$(m?'matchkamera':'startkamera').append($('kamerabox'));scrollTo(0,0);
+ if(m||GAST)return;
+ try{M=await(await fetch('api/menue')).json()}catch(e){return}
+ const erster=M.rangliste[0];$('rstand').textContent=erster?`Platz 1: ${erster.name}, ${erster.punkte}`:'Noch kein Match';
+ if(TITEL[ansicht]&&S)formular()}
+function formular(){const a=ansicht,l=M.letzte||{spieler:[],start:501,doppel_aus:true,ziel_legs:0};
+ $('etitel').textContent=TITEL[a];$('etitel').focus({preventScroll:true});$('fehler').hidden=true;
+ $('bekannt').replaceChildren(...M.namen.map(n=>{const o=el('option');o.value=n;return o}));
+ $('fspiele').hidden=a!='training';$('fpunkte').hidden=$('fdopp').hidden=a=='training'||a=='ranked';$('flegs').hidden=a=='training';
+ $('nlegende').textContent=a=='training'?'Dein Name':a=='online'?'Spieler an dieser Scheibe':'Spieler';$('mitfreund').checked=true;
+ wahlfeld('fspiele','training',Object.entries(SPIELE).map(([k,v])=>[k,...v]),'uhr');wahlfeld('fpunkte','start',[170,301,501,701].map(p=>[p,p]),l.start||501);
+ const legs=(a=='ranked'?[]:[[0,'Ohne Ende']]).concat([1,2,3,5].map(n=>[n,n]));wahlfeld('flegs','legs',legs,a!='ranked'?l.ziel_legs:l.ziel_legs||3);$('dopp').checked=l.doppel_aus;
+ $('fspiele').onchange=$('namen').onchange=tabelle;onlineZeigen();
+ namenZeigen(a=='offline'?[...l.spieler]:l.spieler.slice(0,a=='ranked'?2:1));tabelle()}
+/* Rechts neben dem Formular: Rangliste oder eigene Rekorde */
+function tabelle(){const r=ansicht=='ranked',t=ansicht=='training';$('tabelle').hidden=!r&&!t;if(!r&&!t)return;
+ const zeile=(z,k='td')=>z.map((x,i)=>el(k,x,i?'r':'')),tr=z=>{const e=el('tr');e.append(...zeile(z));return e};
+ if(r){$('ttitel').textContent='Rangliste';$('tkopf').replaceChildren(...zeile(['Spieler','Stufe','Siege','Wertung'],'th'));
+  $('tzeilen').replaceChildren(...M.rangliste.map((z,i)=>tr([`${i+1}. ${z.name}`,z.stufe,`${z.siege} von ${z.spiele}`,z.punkte])))}
+ else{const n=(namen()[0]||'').toLowerCase(),k=Object.keys(M.rekorde).find(x=>x.toLowerCase()==n),w=k?M.rekorde[k]:{};
+  $('ttitel').textContent=k?`Rekorde von ${k}`:'Rekorde';$('tkopf').replaceChildren(...zeile(['Spiel','Rekord'],'th'));
+  $('tzeilen').replaceChildren(...Object.keys(SPIELE).map(a=>tr([SPIELE[a][0],w[a]==null?'–':w[a]+(a=='uhr'?' Darts':'')])))}
+ $('tabelle').querySelector('table').hidden=r&&!M.rangliste.length;$('tleer').hidden=!r;
+ $('tleer').textContent=M.rangliste.length?'Alle starten mit 1000. Gewertet wird, wer das ganze Match gewinnt.':'Noch kein Match gespielt. Alle starten mit 1000 Punkten. Wer gewinnt, holt sich Punkte vom Gegner, gegen Stärkere mehr.'}
+$('form').onsubmit=async e=>{e.preventDefault();const a=ansicht,b={spieler:namen(),online:mitFreund()};
+ if(a=='training')b.training=gewaehlt('training');
+ else Object.assign(b,{start:+gewaehlt('start'),doppel_aus:$('dopp').checked,ziel_legs:+gewaehlt('legs'),ranked:a=='ranked'});
+ let f='';try{const r=await api('spiel',b);if(!r.ok)f=(await r.json()).fehler}catch(e){f='AutoDart antwortet nicht. Läuft das Programm noch?'}
+ $('fehler').hidden=!f;$('fehler').textContent=f;if(!f)location.hash='spiel'};
+window.addEventListener('hashchange',ansichtZeigen);
 /* Online spielen */
-$('online').onclick=()=>{if(['aus','fehler'].includes(S.online.status))api('online',{an:true});$('odlg').showModal()};
+$('monline').onclick=()=>{if(['aus','fehler'].includes(S.online.status))api('online',{an:true})};
 $('onochmal').onclick=()=>api('online',{an:true});
-$('oende').onclick=()=>{api('online',{an:false});$('odlg').close()};
-$('ozu').onclick=()=>$('odlg').close();
-$('ospiel').onclick=()=>{$('odlg').close();$('neu').onclick()};
+$('oende').onclick=()=>api('online',{an:false});
 $('okopie').onclick=async()=>{$('olink').select();try{await navigator.clipboard.writeText($('olink').value)}catch(e){document.execCommand('copy')}
  $('okopie').textContent='Kopiert';setTimeout(()=>$('okopie').textContent='Link kopieren',2000)};
-function onlineZeigen(){const o=S.online,an=o.status=='an';
- $('online').textContent=['laden','verbinden'].includes(o.status)?'Online: Link wird vorbereitet':!an?'Online spielen':!o.freund?'Online: warte auf Freund':o.da?`Online: ${o.freund}`:`Online: ${o.freund} ist weg`;
- $('otext').textContent=an&&o.freund?(o.da?`${o.freund} ist verbunden${S.gegner_kamera?', die Kamera läuft':', die Kamera ist noch aus'}.`:`${o.freund} ist gerade nicht erreichbar. Über denselben Link geht es weiter.`):o.text;
- $('einladung').hidden=!an;$('okopie').hidden=!an;$('ospiel').hidden=!(an&&o.freund);$('onochmal').hidden=o.status!='fehler';$('oende').hidden=['aus','fehler'].includes(o.status);
+function onlineZeigen(){const o=S.online,an=o.status=='an',aus=['aus','fehler'].includes(o.status),f=verbunden();
+ $('ostand').textContent=aus?'Freund einladen':!an?'Link wird vorbereitet':!f?'Warte auf Freund':o.da?`${f} ist da`:`${f} ist weg`;
+ $('einladen').hidden=ansicht!='online';
+ $('otext').textContent=f?(o.da?`${f} ist verbunden${S.gegner_kamera?', die Kamera läuft':', die Kamera ist noch aus'}.`:`${f} ist gerade nicht erreichbar. Über denselben Link geht es weiter.`):o.text||(aus?'Erstelle einen Link und schick ihn deinem Freund.':'');
+ $('einladung').hidden=$('okopie').hidden=!an;$('onochmal').hidden=!aus;$('onochmal').textContent=o.status=='fehler'?'Noch einmal versuchen':'Link erstellen';$('oende').hidden=aus;
+ const wartet=ansicht=='online'&&!f;$('los').disabled=wartet;$('los').textContent=wartet?'Warte auf deinen Freund':'Spiel starten';
+ const zeile=ansicht!='ranked'||!f;if($('fzeile').hidden!=zeile){$('fzeile').hidden=zeile;if(ansicht=='ranked')namenZeigen(namen())}$('ofreund').textContent=`Online gegen ${f}`;
+ $('fortsetzen').hidden=!S.begonnen||S.ende;$('fstand').textContent=S.training?`${S.training.titel}: ${S.spieler[0].name}`:S.spieler.map(p=>`${p.name} ${p.rest}`).join(', ');
  if($('olink').value!=o.link){$('olink').value=o.link;if(o.link)$('oqr').src='qr.svg?online&'+Date.now()}}
 $('beitritt').onsubmit=async e=>{e.preventDefault();const n=$('gastname').value.trim();if(!n)return;
  try{localStorage.autodartName=n}catch(e){}
  await api('beitreten',{name:n})};
 function empfang(){const da=!!S.freund,w=S.wartet;$('empfang').hidden=da&&!w;$('beitritt').hidden=da;$('warten').hidden=!da;
  $('warten').textContent=`Du bist dabei, ${S.freund}. Richte schon deine Kamera ein. Gleich startet das Spiel.`;
- $('spielfeld').hidden=$('tafel').hidden=!da||w;document.querySelector('main').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
-if(GAST){for(const i of['online','neu','csv','adr','warnung'])$(i).hidden=true;$('hierkamera').hidden=false;
+ $('spielfeld').hidden=$('tafel').hidden=!da||w;$('match').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
+if(GAST){for(const i of['zumenue','adr','warnung'])$(i).hidden=true;$('hierkamera').hidden=false;
  $('scan').textContent='Mit dem Handy scannen, das auf deine Scheibe schaut.';
  try{$('gastname').value=localStorage.autodartName||''}catch(e){}}
 function kameraZeigen(){const k=S.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
@@ -1869,33 +2128,48 @@ function schritt(){let weiter=false;for(const l of Object.values(laeufe)){l.e.te
  laeuft=weiter;if(weiter)requestAnimationFrame(schritt)}
 function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={name,t:performance.now()};
  const e=el('span',name||'–'),alt=performance.now()-geworfen[i].t;if(name&&alt<600){e.className='neu';e.style.animationDelay=-alt+'ms'}return e}
+/* Wurfweg als Glastropfen, dazu leuchtet das naechste Feld auf der Scheibe */
+let wegAlt='';
+const feldname=n=>n=='Bull'?'Bullseye':n=='25'?'Single Bull':{T:'Triple ',D:'Doppel '}[n[0]]?{T:'Triple ',D:'Doppel '}[n[0]]+n.slice(1):'Einfach';
+function zielfeld(n,ganz){if(!n)return'';if(n=='Bull')return `<circle r="${ganz?15.9:6.35}"/>`;if(n=='25')return'<circle r="15.9"/>';
+ const i=Z.indexOf(+n.replace(/[TD]/,'')),s=(a,b)=>seg(i,a,b,'').replace(/ fill=.*?\/>/,'/>');
+ return n[0]=='T'?s(99,107):n[0]=='D'?s(162,170):ganz?s(15.9,170):s(15.9,99)+s(107,162)}
+function wegZeigen(s){const t=s.training,w=s.finish||[],titel=t?(t.art=='uhr'?'Als Nächstes':'Dein Doppel'):'Checkout',zahl=t?'':s.spieler[s.dran].rest,k=JSON.stringify([titel,zahl,w,s.dran]);
+ if(k==wegAlt)return;wegAlt=k;$('weg').hidden=!w.length;$('wegtitel').replaceChildren(el('span',titel),el('b',zahl));
+ $('wegliste').replaceChildren(...w.map((n,i)=>{const l=el('li',null,!t&&i==w.length-1?'schluss':'');l.style.setProperty('--i',i);l.append(el('b',n),el('small',t&&t.art=='uhr'&&n!='Bull'?'egal welcher Ring':feldname(n)));return l}));
+ $('zielfeld').innerHTML=zielfeld(w[0],t&&t.art=='uhr')}
 function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen();
  const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
- const p=JSON.stringify([s.leg_nr,s.start,s.spieler.map(x=>x.name)]);if(p!=partie){partie=p;laeufe={};geworfen=d.map(x=>({name:x.name,t:-1e4}))}
- $('runde').textContent=`Leg ${s.leg_nr} – ${s.start}${s.doppel_aus?', Doppel aus':''}`;
- $('tafel').classList.toggle('weg',s.spieler.some(p=>p.finish));$('tafel').classList.toggle('viele',s.spieler.length>4);
- $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'tz'+(i==s.dran&&s.sieger==null?' dran':'')),n=el('div',null,'tn'),a=el('div',komma(p.average)),weg=p.finish&&p.finish.join(' ');
-  const wo=!s.orte.includes(1)?'':s.orte[i]==(GAST?1:0)?' · an dieser Scheibe':GAST||s.online.da?' · online'+(s.gegner_kamera?'':', Kamera aus'):' · online, nicht erreichbar';
-  n.append(el('b',p.name));if(weg)n.append(el('small',weg,'twk'));n.append(el('small',`Höchste ${p.hoechste}${wo}`));
-  if(s.leg_nr>1)a.append(el('small',`Leg ${komma(p.average_leg)}`));
+ const p=JSON.stringify([s.spiel,s.leg_nr,s.spieler.map(x=>x.name)]);if(p!=partie){partie=p;laeufe={};geworfen=d.map(x=>({name:x.name,t:-1e4}))}
+ const t=s.training;
+ $('runde').textContent=t?t.titel:`${s.ranked?'Ranked, ':''}Leg ${s.leg_nr}${s.ziel_legs?` – First to ${s.ziel_legs}`:''} – ${s.start}${s.doppel_aus?', Doppel aus':''}`;
+ $('s1').textContent=t?t.spalte:'Average';$('s2').textContent=t?'Rekord':'Legs';$('s3').textContent=t?t.gross:'Rest';
+ $('tafel').classList.toggle('viele',s.spieler.length>4);
+ $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'tz'+(i==s.dran&&s.sieger==null?' dran':'')),n=el('div',null,'tn'),a=el('div',t?t.wert:komma(p.average));
+  const wo=!s.orte.includes(1)?'':s.orte[i]==(GAST?1:0)?'an dieser Scheibe':GAST||s.online.da?'online'+(s.gegner_kamera?'':', Kamera aus'):'online, nicht erreichbar';
+  const rang=p.elo?`${p.elo.stufe} ${p.elo.punkte}${p.elo.plus?` (${p.elo.plus>0?'+':'−'}${Math.abs(p.elo.plus)})`:''}`:'',klein=[rang,wo].filter(Boolean).join(' · ');
+  n.append(el('b',p.name));if(klein)n.append(el('small',klein));
+  if(s.leg_nr>1&&!t)a.append(el('small',`Leg ${komma(p.average_leg)}`));
   /* Waehrend der Aufnahme bleibt der alte Rest stehen. Erst wenn sie endet, wird heruntergezaehlt */
-  const steht=o&&!o.zu&&o.spieler==i&&s.sieger==null?o.punkte:0,z=el('span'),t=el('div',null,'tr');t.append(z);if(steht)t.append(el('small',`danach ${p.rest}`));
-  zahl('rest'+i,p.rest+steht,z,(neu,alt)=>neu>alt,1200);
-  e.append(n,a,el('div',p.legs),t);if(weg)e.append(el('div',weg,'tw'));return e}));
+  const steht=!t&&o&&!o.zu&&o.spieler==i&&s.sieger==null?o.punkte:0,z=el('span'),g=el('div',null,'tr');g.append(z);if(steht)g.append(el('small',`danach ${p.rest}`));
+  if(typeof p.rest=='string')z.textContent=p.rest;else zahl('rest'+i,p.rest+steht,z,(neu,alt)=>!t&&neu>alt,1200);
+  e.append(n,a,el('div',t?t.rekord??'–':p.legs),g);return e}));
+ wegZeigen(s);
  const summe=el('div');
  $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]||!darf();
   k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
   k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),summe);
  if(o&&o.bust){summe.textContent='Bust';delete laeufe.summe}else zahl('summe',o?o.punkte:0,summe,neu=>!neu,500);
  $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
-  :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das Leg!`
+  :t&&s.ende?`Geschafft: ${t.ergebnis} ${t.art=='uhr'?'Darts':'Punkte'}${t.neuer_rekord?'. Neuer Rekord!':''}`
+  :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das ${s.ende?'Match':'Leg'}!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
-  :`${s.spieler[s.dran].name} ist dran`;
- $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('null').disabled=!darf()||s.sieger!=null&&wahl==null;$('weiter').disabled=!darf();
+  :t&&t.art=='punkte'?'Wirf so viele Punkte wie möglich':`${s.spieler[s.dran].name} ist dran`;
+ $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('leg').textContent=!s.ende?'Nächstes Leg':t?'Noch einmal':'Revanche';$('fertigmenue').hidden=!s.ende||GAST;$('weiter').textContent=t?'Nächste Aufnahme':'Nächster Spieler';$('null').disabled=!darf()||s.sieger!=null&&wahl==null;$('weiter').disabled=!darf();
  $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}
-  return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');
- $('verlauf').replaceChildren(...s.verlauf.map(z=>{const r=el('tr');r.append(el('td',s.spieler[z.spieler].name),el('td',z.darts.map(x=>x.name).join('  ')||'–'),el('td',z.bust?'Bust':z.punkte,'r zahl'),el('td',z.rest,'r zahl'));return r}))}
-const neuerStand=n=>{if(S&&S.version!=n.version)return location.reload();S=n;zeigen()};
+  return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');}
+const neuerStand=n=>{if(S&&S.version!=n.version)return location.reload();
+ const erstes=!S,neuesSpiel=S&&S.spiel!=n.spiel;S=n;if(erstes)ansichtZeigen();else if(neuesSpiel&&!GAST&&!ansicht)location.hash='spiel';zeigen()};
 const getrennt=t=>{$('kstat').textContent=t;$('kstat').className=''};
 if(!GAST){const q=new EventSource('events');q.onmessage=e=>neuerStand(JSON.parse(e.data));
  q.onerror=()=>getrennt('Verbindung zum Programm getrennt')}
@@ -2070,7 +2344,8 @@ def app_bauen():
         web.get("/bild.jpg", bild_jpg), web.get("/qr.svg", qr_svg), web.get("/export.csv", export_csv),
         web.post("/api/bild", api_bild), web.post("/api/kalibrieren", api_kalibrieren),
         web.post("/api/leer", api_leer), web.post("/api/erkennen", api_erkennen), web.post("/api/spiel", api_spiel),
-        web.post("/api/aktion", api_aktion), web.post("/api/online", api_online)])
+        web.post("/api/aktion", api_aktion), web.post("/api/online", api_online),
+        web.get("/api/menue", api_menue)])
     return app
 
 
