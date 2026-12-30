@@ -60,6 +60,19 @@ Mal geladen (etwa 55 MB). Der Link gilt nur, bis du die Verbindung beendest, Eas
 niemand verbunden war. Wer ihn hat, kann mitspielen, sieht aber nur die Runde und nicht deine Kamera. Bilder
 vom Freund werden nicht gespeichert. Während einer Online-Verbindung wartet EasyDarts mit Updates.
 
+## Webversion für Freunde
+
+Unter https://myst3rix.github.io/autodart/ läuft EasyDarts komplett im Browser, ohne Installation und ohne deinen PC.
+Die Seite auf einem Laptop oder Tablet öffnen und den QR-Code mit dem Handy scannen, das auf die Scheibe schaut. Es geht
+auch mit einem Gerät allein („Kamera auf diesem Gerät öffnen“). Beim ersten Öffnen lädt die Seite etwa 25 MB.
+
+Die Erkennung ist dieselbe wie im Programm. Kamerabilder gehen direkt vom Handy zur Anzeige und werden nicht gespeichert.
+Beide Geräte finden sich über den kostenlosen Vermittler von PeerJS, der keine Bilder sieht. Spielstände und Rangliste
+liegen nur im Browser des jeweiligen Geräts. Den Online Modus gibt es dort nicht.
+
+Die Seite entsteht bei jeder Änderung an `main` neu (`.github/workflows/webseite.yml`). Selbst bauen und testen:
+`py web/bauen.py`, dann `py tests/webseite.py`.
+
 ## Aktualisieren
 
 Passiert von selbst: beim Start und alle 30 Sekunden im Betrieb. Neu gestartet wird erst, wenn keine

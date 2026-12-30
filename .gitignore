@@ -3,3 +3,7 @@ autodart_daten*
 autodart_cert.pem
 autodart_key.pem
 __pycache__/
+
+# Gebaute Webversion
+_site/
+web/.cache/
