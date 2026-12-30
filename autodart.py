@@ -1,5 +1,5 @@
 """
-AutoDart - Dartscheibe mit der Handykamera auswerten, Spielstand live im Browser.
+EasyDarts - Dartscheibe mit der Handykamera auswerten, Spielstand live im Browser.
 
 Starten:
     py autodart.py
@@ -1624,7 +1624,7 @@ async def qr_svg(req):
 
 async def export_csv(req):
     return web.Response(body=("\ufeff" + spiel.als_csv()).encode(), content_type="text/csv",
-                        headers={"Content-Disposition": 'attachment; filename="autodart.csv"'})
+                        headers={"Content-Disposition": 'attachment; filename="easydarts.csv"'})
 
 
 # ---------------------------------------------------------------- Online spielen
@@ -1666,7 +1666,7 @@ def cloudflared():
     """Pfad zum Tunnelprogramm; wird beim ersten Mal geladen (etwa 55 MB)."""
     art = {"Windows": "windows-amd64.exe", "Linux": "linux-amd64"}.get(platform.system())
     if art is None or (art == "linux-amd64" and platform.machine() != "x86_64"):
-        raise ValueError("Online spielen geht bisher nur, wenn AutoDart unter Windows läuft.")
+        raise ValueError("Online spielen geht bisher nur, wenn EasyDarts unter Windows läuft.")
     ordner = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "AutoDart"
     ziel, summe = ordner / f"cloudflared-{art}", CLOUDFLARED_SUMME[art]
     if ziel.exists() and hashlib.sha256(ziel.read_bytes()).hexdigest() == summe:
@@ -1786,7 +1786,7 @@ class Online:
             if dauer > FREISCHALTUNG:
                 return False
             self.text = ("Cloudflare schaltet deinen Link gerade frei. Das kann über 20 Minuten dauern. "
-                         "Der QR-Code erscheint hier von selbst, lass AutoDart so lange offen."
+                         "Der QR-Code erscheint hier von selbst, lass EasyDarts so lange offen."
                          + (f" Bisher {dauer / 60:.0f} Min." if dauer >= 60 else ""))
             melden()
             await asyncio.wait({ausgabe}, timeout=10)
@@ -1912,7 +1912,7 @@ button:disabled{opacity:.4;cursor:default}
 """
 
 LIVE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart</title><style>""" + STIL + """
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>EasyDarts</title><style>""" + STIL + """
 #match{max-width:1320px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:24px}
 header{max-width:1320px;margin:auto;padding:14px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h2{font-size:16px;margin:24px 0 8px}
@@ -1967,7 +1967,8 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 /* Startseite */
 .knopf{display:inline-flex;align-items:center;text-decoration:none;color:var(--hell);background:var(--flaeche);border:1px solid var(--linie);border-radius:6px;padding:10px 14px;min-height:44px}.knopf:hover{border-color:var(--hell)}
 #start{position:relative;max-width:1320px;margin:auto;padding:10px 16px 40px}
-#deko{position:fixed;z-index:-1;width:min(900px,120vw);right:max(-260px,-22vw);top:50%;transform:translateY(-50%) rotate(-9deg);opacity:.55;pointer-events:none}
+#deko{position:fixed;z-index:-1;width:min(900px,120vw);right:max(-260px,-22vw);top:50%;transform:translateY(-50%) rotate(-9deg);overflow:visible;pointer-events:none}#deko .brettbild{opacity:.55}
+#fest{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 #logo{font-size:clamp(46px,8vw,104px);line-height:1;margin:clamp(8px,4vh,48px) 0 clamp(18px,4vh,40px);letter-spacing:-.02em}#logo i{padding:0 .14em .04em;margin-left:.06em}
 #modi{display:grid;max-width:1080px;border-radius:8px;overflow:hidden}
 .modus{position:relative;display:grid;grid-template-columns:minmax(0,1fr) clamp(118px,27vw,300px);color:inherit;text-decoration:none}
@@ -1978,7 +1979,7 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 .modus::before{content:"";position:absolute;left:0;top:50%;margin-top:-13px;border:13px solid transparent;border-left-color:var(--pink);border-right:0;transform:translateX(-14px);transition:transform .16s}
 .modus:hover::before,.modus:focus-visible::before{transform:none}.modus:focus-visible{outline-offset:-4px;outline-color:var(--pink)}.modus:hover>span:first-child{background:#fff}
 #fortsetzen{display:flex;width:100%;max-width:1080px;margin-bottom:18px;border-radius:22px;padding:16px 24px;gap:6px 20px;align-items:center;flex-wrap:wrap;text-align:left;background-color:#3b2b86}#fortsetzen b{font-size:21px}#fortsetzen span{color:#e4e8f6}
-#startkamera{max-width:560px;margin-top:22px}.csv{display:inline-block;margin-top:22px;color:var(--matt)}
+#startkamera{max-width:560px;margin-top:22px}.leise{margin:22px 8px 0 0;background:#0b0d16b3;color:var(--matt);font-size:15px}
 #einrichten{max-width:1080px;margin-top:14px}#einrichten .tk{display:flex;gap:18px;align-items:center;padding:8px 14px;text-align:left}#einrichten .tk .knopf{padding:8px 14px;font-size:16px}#einrichten h2{margin:0;font-size:clamp(22px,3vw,34px);font-weight:600;padding:0}#einrichten h2:focus{outline:0}
 .brett{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:32px;padding:26px;background:#141726;border-radius:0 0 8px 8px}
 .brett h3{margin:0 0 12px;font-size:18px}fieldset{border:0;padding:0;margin:0 0 22px;min-width:0}legend,.brett label.f{padding:0;margin-bottom:8px;color:var(--matt)}
@@ -1989,23 +1990,23 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff}input:checked+span small{color:#48506e}input:focus-visible+span{outline:3px solid var(--cyan);outline-offset:2px}.reihe label:hover span,.spiele label:hover span{border-color:var(--hell)}
 .haken{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.haken input{min-height:0;width:22px;height:22px;accent-color:var(--cyan)}
 #fehler{color:#ff9d9d;margin:0 0 12px}#los{font-size:20px;padding:12px 28px}#olink{width:100%;margin:4px 0 12px}
-@media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko{opacity:.3}}
+@media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko .brettbild{opacity:.3}}
 </style></head><body>
-<header><h1>AutoDart</h1><span id="kstat" role="status"></span>
+<header><h1>EasyDarts</h1><span id="kstat" role="status"></span>
 <a class="knopf" id="zumenue" href="#">Menü</a></header>
 <section id="empfang" hidden><h2>Einladung zum Darts</h2>
 <form id="beitritt"><p>Wirf an deiner eigenen Scheibe. Beide sehen denselben Spielstand.</p>
 <label>Dein Name<input id="gastname" maxlength="24" autocomplete="nickname" required></label><button class="haupt">Mitspielen</button></form>
 <p id="warten" role="status" hidden></p></section>
-<main id="start" hidden><svg id="deko" viewBox="-205 -205 410 410" aria-hidden="true"></svg>
-<div id="menue"><p id="logo" class="marke" aria-hidden="true">auto<i>dart</i></p>
+<main id="start" hidden><svg id="deko" viewBox="-205 -205 410 410" aria-hidden="true"></svg><canvas id="fest" aria-hidden="true"></canvas>
+<div id="menue"><p id="logo" class="marke" aria-hidden="true">easy<i>darts</i></p>
 <a id="fortsetzen" class="knopf glas" href="#spiel" hidden><b>Weiterspielen</b><span id="fstand"></span></a>
 <nav id="modi" aria-label="Spielmodus wählen">
 <a class="modus" href="#online" id="monline"><span><b>Online Modus</b><small>Gegen einen Freund, jeder an seiner eigenen Scheibe</small></span><span id="ostand"></span></a>
 <a class="modus" href="#offline"><span><b>Offline Modus</b><small>Alle werfen auf diese Scheibe</small></span><span>1 bis 8 Spieler</span></a>
 <a class="modus" href="#training"><span><b>Trainingsgames</b><small>Allein üben und den eigenen Rekord schlagen</small></span><span>3 Spiele</span></a>
 <a class="modus" href="#ranked"><span><b>Ranked Mode</b><small>501 Doppel aus, jedes Match zählt für die Rangliste</small></span><span id="rstand"></span></a></nav>
-<div id="startkamera"></div><a class="csv" href="export.csv">Alle Würfe als CSV laden</a></div>
+<div id="startkamera"></div><button class="leise" id="pause"></button><button class="leise" id="ton" aria-pressed="false">Jubel mit Ton</button></div>
 <div id="einrichten" hidden><div class="tk"><a class="knopf" href="#">Zurück</a><h2 id="etitel" tabindex="-1"></h2></div>
 <div class="brett"><form id="form"><fieldset id="fspiele" class="spiele"><legend>Trainingsspiel</legend><div></div></fieldset>
 <fieldset><legend id="nlegende">Spieler</legend><div id="namen"></div><button type="button" id="plus">Spieler hinzufügen</button>
@@ -2022,7 +2023,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <main id="match" hidden><section id="tafel" class="zahl" aria-label="Spielstand">
 <div class="tk"><span id="runde"></span><span id="s1"></span><span id="s2"></span><span id="s3"></span></div>
 <div id="spieler"></div>
-<div class="tf"><span id="hinweis" aria-live="polite"></span><span class="marke" aria-hidden="true">auto<i>dart</i></span></div>
+<div class="tf"><span id="hinweis" aria-live="polite"></span><span class="marke" aria-hidden="true">easy<i>darts</i></span></div>
 </section><section id="spielfeld">
 <div id="aufnahme" class="zahl"></div>
 <div class="knoepfe"><button class="haupt" id="weiter">Nächster Spieler</button>
@@ -2040,6 +2041,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
 let S=null,wahl=null;
+const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
 const api=(p,b)=>fetch('api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
 const pol=(g,r)=>{const w=g*Math.PI/180;return[(r*Math.sin(w)).toFixed(2),(-r*Math.cos(w)).toFixed(2)]};
@@ -2049,7 +2051,7 @@ Z.forEach((z,i)=>{const d=i%2==0,g=d?'#15171d':'#ecdfc0',f=d?'#cf3a32':'#23834f'
 b+=seg(i,15.9,99,g)+seg(i,99,107,f)+seg(i,107,162,g)+seg(i,162,170,f);
 const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f3f5fb" font-size="20" font-weight="600" text-anchor="middle" dominant-baseline="central">${z}</text>`});
 b+='<circle r="15.9" fill="#23834f" stroke="#8d8f88" stroke-width=".7"/><circle r="6.35" fill="#cf3a32" stroke="#8d8f88" stroke-width=".7"/>';
-$('deko').innerHTML=b;$('board').innerHTML=b+'<g id="zielfeld"></g><g id="treffer"></g>';
+$('deko').innerHTML=`<g class="brettbild">${b}</g><g id="dekopfeile"></g>`;$('board').innerHTML=b+'<g id="zielfeld"></g><g id="treffer"></g>';
 const darf=()=>!GAST||S&&!S.wartet&&S.orte[S.dran]==1;
 $('board').onclick=e=>{if(!darf())return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());
  if(wahl!=null){api('aktion',{typ:'korrektur',i:wahl,x:p.x,y:p.y});wahl=null}else api('aktion',{typ:'wurf',x:p.x,y:p.y})};
@@ -2076,7 +2078,7 @@ $('plus').onclick=()=>namenZeigen([...namen(),''],true);
 $('mitfreund').onchange=()=>namenZeigen(namen());
 async function ansichtZeigen(){const neu=GAST?'spiel':location.hash.slice(1);ansicht=neu=='spiel'||TITEL[neu]?neu:'';
  const m=ansicht=='spiel';if(!GAST){$('match').hidden=!m;$('start').hidden=m;$('zumenue').hidden=!m}
- $('menue').hidden=ansicht!='';$('einrichten').hidden=!TITEL[ansicht];$(m?'matchkamera':'startkamera').append($('kamerabox'));scrollTo(0,0);
+ $('menue').hidden=ansicht!='';$('einrichten').hidden=!TITEL[ansicht];$(m?'matchkamera':'startkamera').append($('kamerabox'));scrollTo(0,0);if(!GAST)kulisse(ansicht=='');
  if(m||GAST)return;
  try{M=await(await fetch('api/menue')).json()}catch(e){return}
  const erster=M.rangliste[0];$('rstand').textContent=erster?`Platz 1: ${erster.name}, ${erster.punkte}`:'Noch kein Match';
@@ -2103,9 +2105,54 @@ function tabelle(){const r=ansicht=='ranked',t=ansicht=='training';$('tabelle').
 $('form').onsubmit=async e=>{e.preventDefault();const a=ansicht,b={spieler:namen(),online:mitFreund()};
  if(a=='training')b.training=gewaehlt('training');
  else Object.assign(b,{start:+gewaehlt('start'),doppel_aus:$('dopp').checked,ziel_legs:+gewaehlt('legs'),ranked:a=='ranked'});
- let f='';try{const r=await api('spiel',b);if(!r.ok)f=(await r.json()).fehler}catch(e){f='AutoDart antwortet nicht. Läuft das Programm noch?'}
+ let f='';try{const r=await api('spiel',b);if(!r.ok)f=(await r.json()).fehler}catch(e){f='EasyDarts antwortet nicht. Läuft das Programm noch?'}
  $('fehler').hidden=!f;$('fehler').textContent=f;if(!f)location.hash='spiel'};
 window.addEventListener('hashchange',ansichtZeigen);
+/* Kulisse der Startseite: ein 9-Darter in Dauerschleife. Alles haengt nur von der Zeit t im Ablauf ab */
+const NEUN=[['T20',-10],['T20',0],['T20',10],['T20',10],['T20',-10],['T20',0],['T20',0],['T19',0],['D12',0]],AUFN=3.5,FLUG=.45,JUBEL=2*AUFN+2.1,ENDE=JUBEL+6.2;
+const PFEIL='<g><path d="M0 0L-.9 11h1.8Z" fill="#dfe4ee"/><path d="M-2.6 11h5.2l.6 5-.4 17-1.5 3h-2.6l-1.5-3-.4-17Z" fill="#aab2c6"/><path d="M-3 16h6M-3.1 20h6.2M-3.1 24h6.2M-3 28h6" stroke="#5b647d"/><path d="M-1.2 36h2.4v11h-2.4Z" fill="#20253c"/><path d="M0 44L-11 55-11 70 0 65 11 70 11 55Z" fill="#d63ad0"/><path d="M0 44L-3.5 56-3.5 72 0 67 3.5 72 3.5 56Z" fill="#8a2fb0"/></g>';
+const zufall=i=>{const x=Math.sin(i*127.1+11.7)*43758.5453;return x-Math.floor(x)},stufig=(x,a,b)=>{x=klemmen((x-a)/(b-a));return x*x*(3-2*x)},klemmen=x=>Math.min(1,Math.max(0,x));
+const NZ=NEUN.map(([n,dx],i)=>{const f=pol(Z.indexOf(+n.slice(1))*18,n[0]=='T'?103:166).map(Number);return{x:f[0]+dx,y:f[1]+(dx?.8:0),dreh:-dx*1.3+(zufall(i)-.5)*6,
+ t:Math.floor(i/3)*AUFN+.5+i%3*.8,weg:i>5?ENDE-.6:Math.floor(i/3)*AUFN+3.3}});
+$('dekopfeile').innerHTML=NZ.map(()=>`<g>${PFEIL}</g><circle fill="none" stroke="#7fe0ee"/>`).join('');
+function kulisseZeichnen(t){const g=$('dekopfeile').children
+ NZ.forEach((d,i)=>{const p=(t-d.t)/FLUG,e=g[2*i],k=g[2*i+1],nach=t-d.t-FLUG,da=p>0&&t<d.weg+.35;e.style.display=da?'':'none';k.style.display=nach>0&&nach<.5?'':'none';
+  if(da){/* von vorn unten auf die Scheibe zu: anfangs nah und gross, dann immer kleiner */
+   const q=klemmen(p),s=1/(.17+.83*q),a=(s-1)/(1/.17-1),raus=klemmen((t-d.weg)/.35),wackeln=nach>0?9*Math.exp(-9*nach)*Math.sin(55*nach):0;
+   e.setAttribute('transform',`translate(${d.x+a*(130-d.x)} ${d.y+a*(330-d.y)-46*Math.sin(Math.PI*q)*(1-q)+raus*70}) rotate(${d.dreh+wackeln-a*16}) scale(${s})`);e.style.opacity=(1-raus)*klemmen(p*5)}
+  if(nach>0&&nach<.5){k.setAttribute('cx',d.x);k.setAttribute('cy',d.y);k.setAttribute('r',4+nach*56);k.setAttribute('stroke-width',4*(1-2*nach));k.style.opacity=1-2*nach}});
+ jubeln(t-JUBEL)}
+/* Jubel: Scheinwerfer, Konfetti und Publikum mit erhobenen Armen */
+function jubeln(t){const c=$('fest'),w=innerWidth,h=innerHeight,f=Math.min(2,devicePixelRatio||1);if(c.width!=Math.round(w*f)||c.height!=Math.round(h*f)){c.width=Math.round(w*f);c.height=Math.round(h*f)}
+ const k=c.getContext('2d');k.setTransform(f,0,0,f,0,0);k.clearRect(0,0,w,h);if(t<=0)return;const an=stufig(t,0,.35)*(1-stufig(t,5,6));if(!an)return;
+ ['#d63ad0','#2b7bff','#7fe0ee','#a04bff'].forEach((farbe,i)=>{const x=w*(.15+.25*i),r=Math.sin(t*1.7+i*1.9)*.45,g=k.createLinearGradient(x,h,x+Math.sin(r)*h,0);g.addColorStop(0,farbe);g.addColorStop(1,farbe+'00');
+  k.globalAlpha=.24*an;k.fillStyle=g;k.beginPath();k.moveTo(x-8,h);k.lineTo(x+Math.sin(r-.09)*h*1.3,-20);k.lineTo(x+Math.sin(r+.09)*h*1.3,-20);k.lineTo(x+8,h);k.fill()});
+ for(let i=0;i<200;i++){const los=zufall(i)*1.3,a=t-los;if(a<0)continue;const seite=i%2?1:-1,vx=-seite*(.12+.5*zufall(i+300))*w,vy=-(.75+.75*zufall(i+600))*h,brems=(1-Math.exp(-1.5*a))/1.5,
+   x=(seite>0?w:0)+vx*brems+Math.sin(a*3+i)*14,y=h*.95+vy*brems+.085*h*a*a;if(y>h+20)continue;
+  k.save();k.translate(x,y);k.rotate(a*(2+5*zufall(i+900))*seite);k.scale(1,Math.cos(a*7+i));k.globalAlpha=an*.95;k.fillStyle=['#7fe0ee','#d63ad0','#ffffff','#ffd34d','#5b8cff'][i%5];k.fillRect(-5,-3,10,6);k.restore()}
+ k.globalAlpha=1;const n=Math.ceil(w/46)+1,hoch=(1-an)*170;for(const reihe of[1,0])for(let i=0;i<n;i++){const z=i+reihe*70,x=i*46+reihe*23+zufall(z)*14-10,huepf=Math.abs(Math.sin(t*(4.6+zufall(z+40)*1.6)+z))*16,y=h-46-reihe*34-zufall(z+80)*16-huepf+hoch,arm=Math.sin(t*6+z)*7;
+  k.fillStyle=k.strokeStyle=reihe?'#262c50':'#171b33';k.lineWidth=8;k.lineCap='round';k.beginPath();k.arc(x,y,11,0,7);k.fill();k.beginPath();k.roundRect(x-16,y+14,32,120,12);k.fill();
+  k.beginPath();k.moveTo(x-13,y+20);k.lineTo(x-23+arm*.4,y-4);k.lineTo(x-19+arm,y-30);k.moveTo(x+13,y+20);k.lineTo(x+23+arm*.4,y-4);k.lineTo(x+19+arm,y-30);k.stroke()}}
+let kAn=false,kZeit=0,kLetzte=0,kRuft=0,kPause=RUHIG.matches,ton=null;
+try{if(localStorage.kulissePause)kPause=localStorage.kulissePause=='1'}catch(e){}
+function kulisse(an){kAn=an;$('fest').style.display=$('dekopfeile').style.display=an?'':'none';$('pause').textContent=kPause?'Animation abspielen':'Animation anhalten';$('ton').hidden=kPause;
+ cancelAnimationFrame(kRuft);kLetzte=0;if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
+function kSchritt(jetzt){const d=kLetzte?Math.min(.1,(jetzt-kLetzte)/1000):0,vor=kZeit;kLetzte=jetzt;kZeit=(kZeit+d)%ENDE;if(vor<JUBEL&&kZeit>=JUBEL)jubelTon();kulisseZeichnen(kZeit);kRuft=requestAnimationFrame(kSchritt)}
+$('pause').onclick=()=>{kPause=!kPause;try{localStorage.kulissePause=kPause?1:0}catch(e){}kulisse(kAn)};
+/* Browser erlauben Ton erst nach einem Klick, und staendig wiederholt soll er nur auf Wunsch kommen */
+$('ton').onclick=()=>{if(ton){stille();ton.close();ton=null}else{ton=new(window.AudioContext||webkitAudioContext)();if(kZeit>=JUBEL&&kZeit<JUBEL+3)jubelTon()}
+ $('ton').setAttribute('aria-pressed',!!ton);$('ton').textContent=ton?'Ton ausschalten':'Jubel mit Ton'};
+let klang=null;
+function stille(){if(klang){try{klang.stop()}catch(e){}klang=null}}
+function jubelTon(){if(!ton||document.hidden)return;stille();klang=ton.createBufferSource();klang.buffer=jubelPuffer(ton);klang.connect(ton.destination);klang.start()}
+/* Rauschen, das wie eine Menge klingt: raunende Stimmen und viele einzelne Klatscher */
+let puffer=null;
+function jubelPuffer(ctx){if(puffer)return puffer;const sr=ctx.sampleRate,n=Math.floor(sr*5.5),b=puffer=ctx.createBuffer(2,n,sr);
+ for(let k=0;k<2;k++){const o=b.getChannelData(k);let a=0,c=0,auf=1;const huelle=x=>klemmen(x/.35)*klemmen((5.5-x)/2.2);
+  for(let i=0;i<n;i++){const x=i/sr;if(i%2000==0)auf=.75+.25*Math.random();const r=Math.random()*2-1;a+=.16*(r-a);c+=.035*(a-c);o[i]=(a-c)*.55*huelle(x)*(.8+.2*Math.sin(x*9+k))*auf}
+  for(let q=0;q<1100;q++){const s=Math.floor(Math.random()*(n-900)),l=(.05+.1*Math.random())*huelle(s/sr);let v=0;for(let i=0;i<700;i++){v+=.45*(Math.random()*2-1-v);o[s+i]+=v*l*Math.exp(-i/130)}}
+  let m=0;for(const x of o)m=Math.max(m,Math.abs(x));for(let i=0;i<n;i++)o[i]*=.5/m}
+ return b}
 /* Online spielen */
 $('monline').onclick=()=>{if(['aus','fehler'].includes(S.online.status))api('online',{an:true})};
 $('onochmal').onclick=()=>api('online',{an:true});
@@ -2134,7 +2181,6 @@ function kameraZeigen(){const k=S.kamera;$('kstat').textContent=k.text;$('kstat'
  $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
 const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
 /* Zahlen laufen zum neuen Wert, auch wenn die Anzeige zwischendurch neu aufgebaut wird */
-const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
 let laeufe={},laeuft=false,partie='',geworfen=[];
 const jetztWert=l=>{const a=Math.min(1,(performance.now()-l.t)/l.dauer);return Math.round(l.von+(l.ziel-l.von)*(1-(1-a)**3))};
 function zahl(k,ziel,e,springt,dauer){let l=laeufe[k];
@@ -2196,7 +2242,7 @@ setInterval(()=>{if(S&&S.kamera.an&&!document.hidden)$('cam').src='bild.jpg?'+Da
 </script></body></html>"""
 
 KAMERA = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart Kamera</title><style>""" + STIL + """
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>EasyDarts Kamera</title><style>""" + STIL + """
 body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
 #buehne{position:relative;line-height:0}canvas#c{max-width:100%;max-height:62dvh;border-radius:8px;background:#000;touch-action:none}
 #lupe{position:absolute;top:8px;width:120px;height:120px;border-radius:50%;border:3px solid var(--hell);pointer-events:none}
@@ -2382,7 +2428,7 @@ async def haupt():
         await web.TCPSite(runner, port=HTTP_PORT).start()
         await web.TCPSite(runner, port=HTTPS_PORT, ssl_context=ctx).start()
     except OSError as e:
-        sys.exit(f"Port {HTTP_PORT} oder {HTTPS_PORT} ist belegt. Laeuft AutoDart schon? ({e})")
+        sys.exit(f"Port {HTTP_PORT} oder {HTTPS_PORT} ist belegt. Laeuft EasyDarts schon? ({e})")
     print(f"\n  Live-Ansicht:  http://localhost:{HTTP_PORT}   (andere Geraete: http://{LAN_IP}:{HTTP_PORT})"
           f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n  Version:       {VERSION}\n\n  Beenden mit Strg+C\n")
     if "--kein-browser" not in sys.argv and "--weiter" not in sys.argv:

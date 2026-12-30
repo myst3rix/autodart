@@ -1,4 +1,4 @@
-"""Startet AutoDart ohne Update und Browser und prueft, ob Live- und Kameraseite antworten."""
+"""Startet EasyDarts ohne Update und Browser und prueft, ob Live- und Kameraseite antworten."""
 import subprocess
 import sys
 import time
@@ -18,17 +18,17 @@ try:
     ende = time.time() + 60
     while True:
         if p.poll() is not None:
-            sys.exit(f"AutoDart hat sich beendet (Code {p.returncode})")
+            sys.exit(f"EasyDarts hat sich beendet (Code {p.returncode})")
         try:
             ok = laden("/") and laden("/kamera")
             break
         except OSError:
             if time.time() > ende:
-                sys.exit("AutoDart antwortet nach 60 Sekunden nicht")
+                sys.exit("EasyDarts antwortet nach 60 Sekunden nicht")
             time.sleep(1)
     if not ok:
         sys.exit("Live- oder Kameraseite ist leer")
-    print("AutoDart startet, beide Seiten antworten")
+    print("EasyDarts startet, beide Seiten antworten")
 finally:
     p.terminate()
     p.wait()

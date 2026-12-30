@@ -1,4 +1,4 @@
-# AutoDart
+# EasyDarts
 
 Wertet eine Dartscheibe mit der Handykamera aus und zeigt den Spielstand live im Browser.
 
@@ -35,12 +35,13 @@ herunter.
 ## Startseite und Modi
 
 Beim Öffnen wählst du auf der Startseite, was du spielen willst. Über „Menü“ kommst du aus jedem Spiel dorthin zurück,
-das laufende Spiel bleibt erhalten („Weiterspielen“).
+das laufende Spiel bleibt erhalten („Weiterspielen“). Im Hintergrund läuft ein 9-Darter in Dauerschleife. Er lässt sich
+anhalten, den Jubel gibt es auf Wunsch auch mit Ton.
 
 - **Online Modus:** gegen einen Freund an seiner eigenen Scheibe (siehe unten).
 - **Offline Modus:** 1 bis 8 Spieler an dieser Scheibe, mit oder ohne feste Zahl an Legs zum Sieg.
 - **Trainingsgames:** „Rund um die Uhr“ (1 bis 20, dann Bull), „Doppel-Training“ (Bob's 27) und „Highscore“
-  (zehn Aufnahmen). AutoDart merkt sich deinen Rekord je Spiel. Highscore beginnt nach der zehnten Aufnahme von selbst
+  (zehn Aufnahmen). EasyDarts merkt sich deinen Rekord je Spiel. Highscore beginnt nach der zehnten Aufnahme von selbst
   neu, sobald du die Darts ziehst.
 - **Ranked Mode:** zwei Spieler, 501 mit Doppel aus. Der Sieger des Matches holt sich Wertungspunkte vom Verlierer
   (Elo, Start bei 1000). Stufen: Bronze, Silber ab 950, Gold ab 1050, Platin ab 1150, Diamant ab 1250. Ein Spieler wird
@@ -55,9 +56,9 @@ wertet beide Kameras aus. Danach „Spiel starten“ drücken. Ist er verbunden,
 Der QR-Code erscheint erst, wenn der Link wirklich erreichbar ist. Cloudflare braucht dafür manchmal über 20 Minuten.
 
 Die Verbindung läuft über einen kostenlosen Tunnel von Cloudflare (ohne Konto). Das Programm dafür wird beim ersten
-Mal geladen (etwa 55 MB). Der Link gilt nur, bis du die Verbindung beendest, AutoDart schließt oder 30 Minuten
+Mal geladen (etwa 55 MB). Der Link gilt nur, bis du die Verbindung beendest, EasyDarts schließt oder 30 Minuten
 niemand verbunden war. Wer ihn hat, kann mitspielen, sieht aber nur die Runde und nicht deine Kamera. Bilder
-vom Freund werden nicht gespeichert. Während einer Online-Verbindung wartet AutoDart mit Updates.
+vom Freund werden nicht gespeichert. Während einer Online-Verbindung wartet EasyDarts mit Updates.
 
 ## Aktualisieren
 
@@ -65,7 +66,7 @@ Passiert von selbst: beim Start und alle 30 Sekunden im Betrieb. Neu gestartet w
 Darts stecken; Spielstand und Ausrichtung bleiben erhalten. Abschalten mit `--kein-update`. Spielstände (`autodart_daten.json`) bleiben auf dem PC.
 
 Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. Sobald sie in `main`
-übernommen ist, lädt AutoDart sie in den Ordner.
+übernommen ist, lädt EasyDarts sie in den Ordner.
 
 ## Erkennung testen
 
@@ -76,5 +77,5 @@ Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 
 
 ## Erkennungsprotokoll
 
-Zu jedem Wurf speichert AutoDart ein Bild davor und danach in `autodart_daten_bilder` (die letzten 200 Würfe),
+Zu jedem Wurf speichert EasyDarts ein Bild davor und danach in `autodart_daten_bilder` (die letzten 200 Würfe),
 dazu das Ergebnis und deine Korrekturen. Der Ordner bleibt auf dem PC und wird nicht zu GitHub hochgeladen.
