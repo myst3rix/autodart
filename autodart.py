@@ -1024,6 +1024,17 @@ class Spiel:
         if a and not a[-1]["zu"] and 0 <= i < len(a[-1]["darts"]):
             a[-1]["darts"][i] = d
 
+    @staticmethod
+    def _ausbeute(i, zeilen, sieger):
+        """Punkte und Darts eines Spielers in einem Leg. Eine beendete Aufnahme zaehlt drei Darts,
+        auch wenn die Kamera einen Fehlwurf nicht gesehen hat; nur der Siegwurf beendet sie frueher."""
+        punkte = darts = 0
+        for k, z in enumerate(zeilen, 1):
+            if z["spieler"] == i:
+                punkte += z["punkte"]
+                darts += len(z["darts"]) if not z["zu"] or (sieger == i and k == len(zeilen)) else 3
+        return punkte, darts
+
     def stand(self):
         l = self.leg
         rest, zeilen, sieger = self.rechnen(l)
@@ -1031,27 +1042,29 @@ class Spiel:
         offen = zeilen[-1] if zeilen and not zeilen[-1]["zu"] else None
         dran = (offen["spieler"] if offen else
                 (zeilen[-1]["spieler"] + 1) % n if zeilen else l["beginnt"])
-        siege = [0] * n
+        siege, im_leg, im_spiel = [0] * n, [(0, 0)] * n, [(0, 0)] * n
         for x in self.legs:
             if x["spiel"] == l["spiel"]:
-                s = self.rechnen(x)[2]
+                _, xz, s = self.rechnen(x)
                 if s is not None:
                     siege[s] += 1
-        spieler = []
-        for i, name in enumerate(l["spieler"]):
-            z = [x for x in zeilen if x["spieler"] == i]
-            darts = sum(len(x["darts"]) if x is offen else 3 for x in z)
-            if sieger == i and z and z[-1] is not offen:
-                darts += len(z[-1]["darts"]) - 3
-            spieler.append({"name": name, "rest": rest[i], "legs": siege[i],
-                            "schnitt": round(sum(x["punkte"] for x in z) / darts * 3, 1) if darts else None,
-                            "hoechste": max((x["punkte"] for x in z), default=0)})
+                im_leg = [self._ausbeute(i, xz, s) for i in range(n)]      # am Ende: das aktuelle Leg
+                im_spiel = [(a + c, b + d) for (a, b), (c, d) in zip(im_spiel, im_leg)]
+
+        def average(punkte, darts):
+            return round(punkte / darts * 3, 1) if darts else None
+        spieler = [{"name": name, "rest": rest[i], "legs": siege[i],
+                    "average": average(*im_spiel[i]), "average_leg": average(*im_leg[i]),
+                    "hoechste": max((x["punkte"] for x in zeilen if x["spieler"] == i), default=0),
+                    "finish": finish(rest[i], 3, l["doppel_aus"]) if sieger is None and i != dran else None}
+                   for i, name in enumerate(l["spieler"])]
         uebrig = 3 - len(offen["darts"]) if offen else 3
         weg = None
         if sieger is None and uebrig and not (offen and offen["fertig"]):
             weg = finish(rest[dran], uebrig, l["doppel_aus"])
+            spieler[dran]["finish"] = weg
         return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen,
-                "finish": weg, "start": l["start"], "doppel_aus": l["doppel_aus"],
+                "finish": weg, "leg_nr": sum(x["spiel"] == l["spiel"] for x in self.legs), "start": l["start"], "doppel_aus": l["doppel_aus"],
                 "verlauf": [z for z in zeilen if z["zu"]][::-1][:40]}
 
     def als_csv(self):
@@ -1693,42 +1706,58 @@ def zertifikat():
 
 # ---------------------------------------------------------------- Seiten
 STIL = """
-:root{--grund:#14201b;--flaeche:#1c2c25;--linie:#33473e;--creme:#f0e4c9;--matt:#a9b5a6;
---rot:#e0483e;--gruen:#2f9e63}
+:root{--grund:#0b0d16;--flaeche:#1a1d2b;--linie:#343a52;--hell:#f3f5fb;--matt:#a7aec4;
+--tinte:#10142b;--cyan:#7fe0ee;--pink:#d63ad0;--platte:linear-gradient(180deg,#fff,#d3daea)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--grund);color:var(--creme);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--grund);color:var(--hell);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
 button,input,select{font:inherit;color:inherit;background:var(--flaeche);border:1px solid var(--linie);
 border-radius:6px;padding:10px 14px;min-height:44px}
-button{cursor:pointer}button:hover{border-color:var(--creme)}
-button.haupt{background:var(--creme);color:#14201b;border-color:var(--creme);font-weight:600}
+button{cursor:pointer}button:hover{border-color:var(--hell)}
+button.haupt{background:var(--hell);color:var(--tinte);border-color:var(--hell);font-weight:600}
 button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid var(--creme);outline-offset:2px}
-.zahl{font-family:Bahnschrift,"DIN Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid var(--hell);outline-offset:2px}
+.zahl{font-variant-numeric:tabular-nums}
 """
 
 LIVE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart</title><style>""" + STIL + """
 main{max-width:1320px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:24px}
 header{max-width:1320px;margin:auto;padding:14px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-h1{font-size:20px;margin:0 auto 0 0}h2{font-size:16px;margin:24px 0 8px}
-#kstat{color:var(--matt)}#kstat.an{color:var(--creme)}
-#spieler{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
-.sp{background:var(--flaeche);border-radius:10px;padding:14px 18px;border:2px solid transparent;min-width:0}
-.sp.dran{border-color:var(--creme)}
-.sp b{display:block;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sp .rest{font-size:clamp(72px,10vw,136px);line-height:1;font-weight:700}
-.sp small{color:var(--matt);font-size:14px;display:block}
-#aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-top:14px}
-#aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:10px}
-#aufnahme button.wahl{border-color:var(--rot);border-width:3px}
-#hinweis{min-height:28px;margin:12px 0;font-size:18px}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h2{font-size:16px;margin:24px 0 8px}
+#kstat{color:var(--matt);margin-right:auto}#kstat.an{color:var(--hell)}
+#tafel{grid-column:1/-1;overflow:clip;transition:padding-left .35s;--sp:minmax(0,1fr) clamp(96px,14vw,190px) clamp(54px,8vw,110px) clamp(104px,17vw,230px)}
+#tafel.weg{padding-left:clamp(120px,15vw,200px)}
+.tk,.tz{display:grid;grid-template-columns:var(--sp);align-items:center}
+.tk,.tf{font-size:clamp(15px,1.9vw,24px);padding:10px 0}
+.tk{border-radius:8px 8px 0 0;text-align:center;background:linear-gradient(115deg,#0000 52%,#7a2fb8b0 58%,#2b5fd0b0 68%,#0000 74%,#c13bc060 84%,#0000 92%),linear-gradient(180deg,#2a2d40,#171926)}
+.tk>:first-child{text-align:left;padding-left:26px}
+.tz{position:relative;background:linear-gradient(180deg,#1d2030,#12141f);text-align:center;font-size:clamp(24px,3.6vw,50px);line-height:1.1}
+.tz>*{min-width:0}
+.tn{align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:var(--platte);color:var(--tinte);text-align:left;padding:10px 12px 10px 26px;min-height:clamp(76px,9.5vw,128px)}
+.tz+.tz .tn{border-top:1px solid #8d96b3}.tz+.tz>:not(.tn):not(.tw){border-top:1px solid #343a52}
+.tz>:not(.tn):not(.tw){align-self:stretch;display:grid;place-content:center}
+.tn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tz small{display:block;font-size:clamp(13px,1.3vw,16px);line-height:1.35;color:var(--matt)}.tn small{color:#48506e}
+.tr{color:var(--cyan);font-size:clamp(46px,7.6vw,104px);font-weight:700;line-height:1}
+.tz.dran .tn::before{content:"";position:absolute;left:0;top:50%;margin-top:-13px;border:13px solid transparent;border-left-color:var(--pink);border-right:0}
+.tw{position:absolute;right:100%;top:10%;bottom:10%;margin-right:6px;padding:0 14px;display:grid;place-items:center;white-space:nowrap;font-size:clamp(16px,1.9vw,25px);background:#232637;border-radius:4px;color:#8f97b0}
+.tz.dran .tw{color:var(--hell);background:#343952}.tn .twk{display:none;font-weight:600}
+.tf{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:10px 14px 10px 26px;border-radius:0 0 8px 8px;background:linear-gradient(180deg,#2a2d40,#171926)}
+.marke{font-weight:700;white-space:nowrap}.marke i{font-style:normal;background:var(--hell);color:var(--tinte);padding:0 6px;margin-left:4px}
+#tafel.viele .tn{min-height:62px;padding-block:5px}#tafel.viele .tz{font-size:clamp(20px,2.4vw,32px)}#tafel.viele .tr{font-size:clamp(32px,4vw,54px)}
+@media(max-width:700px){#tafel{--sp:minmax(0,1fr) 82px 40px 92px}#tafel.weg{padding-left:0}.tw{display:none}.tn .twk{display:block}.tn,.tk>:first-child,.tf{padding-left:18px}}
+@media(prefers-reduced-motion:reduce){#tafel{transition:none}}
+#aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-bottom:14px}
+#aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:6px;font-weight:600}
+#aufnahme>:last-child{background:var(--platte);color:var(--tinte)}
+#aufnahme button.wahl{border-color:var(--pink);border-width:3px}
 .knoepfe{display:flex;gap:10px;flex-wrap:wrap}
 #board{width:100%;display:block;cursor:crosshair;touch-action:manipulation}
 #cam{width:100%;border-radius:10px;display:block;background:#000}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--linie)}
 th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
 #board.weg{display:none}#empfang{max-width:480px;margin:24px auto 0;padding:0 16px}#empfang label{display:block;margin-bottom:14px}#empfang input{width:100%;margin-top:4px}
-#oqr{width:min(260px,100%);background:#fff;border-radius:8px;display:block;margin:0 auto 12px}a{color:var(--creme)}
+#oqr{width:min(260px,100%);background:#fff;border-radius:8px;display:block;margin:0 auto 12px}a{color:var(--hell)}
 #koppeln{display:flex;gap:16px;align-items:center;background:var(--flaeche);border-radius:10px;padding:14px}
 #koppeln img{width:132px;background:#fff;border-radius:6px;flex:none}#koppeln p{margin:0 0 6px;overflow-wrap:anywhere}
 dialog{background:var(--grund);color:inherit;border:1px solid var(--linie);border-radius:12px;padding:22px;width:min(440px,92vw)}
@@ -1744,10 +1773,12 @@ dialog input[type=checkbox]{min-height:0;width:20px;height:20px;vertical-align:m
 <form id="beitritt"><p>Wirf an deiner eigenen Scheibe. Beide sehen denselben Spielstand.</p>
 <label>Dein Name<input id="gastname" maxlength="24" autocomplete="nickname" required></label><button class="haupt">Mitspielen</button></form>
 <p id="warten" role="status" hidden></p></section>
-<main><section id="spielfeld">
+<main><section id="tafel" class="zahl" aria-label="Spielstand">
+<div class="tk"><span id="runde"></span><span>Average</span><span>Legs</span><span>Rest</span></div>
 <div id="spieler"></div>
+<div class="tf"><span id="hinweis" aria-live="polite"></span><span class="marke" aria-hidden="true">auto<i>dart</i></span></div>
+</section><section id="spielfeld">
 <div id="aufnahme" class="zahl"></div>
-<div id="hinweis" aria-live="polite"></div>
 <div class="knoepfe"><button class="haupt" id="weiter">Nächster Spieler</button>
 <button id="leg" class="haupt" hidden>Nächstes Leg</button>
 <button id="null">Fehlwurf</button><button id="zurueck">Letzten Dart zurücknehmen</button></div>
@@ -1780,10 +1811,10 @@ const api=(p,b)=>fetch('api/'+p,{method:'POST',headers:{'Content-Type':'applicat
 const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
 const pol=(g,r)=>{const w=g*Math.PI/180;return[(r*Math.sin(w)).toFixed(2),(-r*Math.cos(w)).toFixed(2)]};
 const seg=(i,a,b,f)=>{const g=i*18-9,h=g+18;return `<path d="M${pol(g,a)}A${a} ${a} 0 0 1 ${pol(h,a)}L${pol(h,b)}A${b} ${b} 0 0 0 ${pol(g,b)}Z" fill="${f}" stroke="#8d8f88" stroke-width=".7"/>`};
-let b='<circle r="203" fill="#0c0f0d"/>';
-Z.forEach((z,i)=>{const d=i%2==0,g=d?'#16191a':'#ecdfc0',f=d?'#cf3a32':'#23834f';
+let b='<circle r="203" fill="#07080e"/>';
+Z.forEach((z,i)=>{const d=i%2==0,g=d?'#15171d':'#ecdfc0',f=d?'#cf3a32':'#23834f';
 b+=seg(i,15.9,99,g)+seg(i,99,107,f)+seg(i,107,162,g)+seg(i,162,170,f);
-const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f0e4c9" font-size="20" text-anchor="middle" dominant-baseline="central" font-family="Bahnschrift,Arial Narrow,sans-serif">${z}</text>`});
+const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f3f5fb" font-size="20" font-weight="600" text-anchor="middle" dominant-baseline="central">${z}</text>`});
 b+='<circle r="15.9" fill="#23834f" stroke="#8d8f88" stroke-width=".7"/><circle r="6.35" fill="#cf3a32" stroke="#8d8f88" stroke-width=".7"/><g id="treffer"></g>';
 $('board').innerHTML=b;
 const darf=()=>!GAST||S&&!S.wartet&&S.orte[S.dran]==1;
@@ -1817,25 +1848,29 @@ $('beitritt').onsubmit=async e=>{e.preventDefault();const n=$('gastname').value.
  await api('beitreten',{name:n})};
 function empfang(){const da=!!S.freund,w=S.wartet;$('empfang').hidden=da&&!w;$('beitritt').hidden=da;$('warten').hidden=!da;
  $('warten').textContent=`Du bist dabei, ${S.freund}. Richte schon deine Kamera ein. Gleich startet das Spiel.`;
- $('spielfeld').hidden=!da||w;document.querySelector('main').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
+ $('spielfeld').hidden=$('tafel').hidden=!da||w;document.querySelector('main').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
 if(GAST){for(const i of['online','neu','csv','adr','warnung'])$(i).hidden=true;$('hierkamera').hidden=false;
  $('scan').textContent='Mit dem Handy scannen, das auf deine Scheibe schaut.';
  try{$('gastname').value=localStorage.autodartName||''}catch(e){}}
 function kameraZeigen(){const k=S.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
  $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
+const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
 function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen();
  const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
- $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'sp'+(i==s.dran?' dran':''));
-  e.append(el('b',p.name),el('div',p.rest,'rest zahl'),el('small',`Schnitt ${p.schnitt==null?'–':p.schnitt.toFixed(1).replace('.',',')} · höchste ${p.hoechste} · Legs ${p.legs}`));
-  if(s.orte.includes(1))e.append(el('small',s.orte[i]==(GAST?1:0)?'an dieser Scheibe':GAST||s.online.da?'online'+(s.gegner_kamera?'':', Kamera aus'):'online, nicht erreichbar'));return e}));
+ $('runde').textContent=`Leg ${s.leg_nr} – ${s.start}${s.doppel_aus?', Doppel aus':''}`;
+ $('tafel').classList.toggle('weg',s.spieler.some(p=>p.finish));$('tafel').classList.toggle('viele',s.spieler.length>4);
+ $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'tz'+(i==s.dran&&s.sieger==null?' dran':'')),n=el('div',null,'tn'),a=el('div',komma(p.average)),weg=p.finish&&p.finish.join(' ');
+  const wo=!s.orte.includes(1)?'':s.orte[i]==(GAST?1:0)?' · an dieser Scheibe':GAST||s.online.da?' · online'+(s.gegner_kamera?'':', Kamera aus'):' · online, nicht erreichbar';
+  n.append(el('b',p.name));if(weg)n.append(el('small',weg,'twk'));n.append(el('small',`Höchste ${p.hoechste}${wo}`));
+  if(s.leg_nr>1)a.append(el('small',`Leg ${komma(p.average_leg)}`));
+  e.append(n,a,el('div',p.legs),el('div',p.rest,'tr'));if(weg)e.append(el('div',weg,'tw'));return e}));
  $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',d[i]?d[i].name:'–',wahl==i?'wahl':'');k.disabled=!d[i]||!darf();
   k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
   k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),el('div',o?(o.bust?'Bust':o.punkte):0));
  $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
   :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das Leg!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
-  :GAST&&!darf()?`${s.spieler[s.dran].name} ist dran.`
-  :s.finish?'Finish: '+s.finish.join('  '):'';
+  :`${s.spieler[s.dran].name} ist dran`;
  $('weiter').hidden=s.sieger!=null;$('leg').hidden=s.sieger==null;$('null').disabled=!darf()||s.sieger!=null&&wahl==null;$('weiter').disabled=!darf();
  $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}
   return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');
@@ -1854,9 +1889,11 @@ KAMERA = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoDart Kamera</title><style>""" + STIL + """
 body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
 #buehne{position:relative;line-height:0}canvas#c{max-width:100%;max-height:62dvh;border-radius:8px;background:#000;touch-action:none}
-#lupe{position:absolute;top:8px;width:120px;height:120px;border-radius:50%;border:3px solid var(--creme);pointer-events:none}
-#text{font-size:18px;min-height:52px;margin:0;max-width:34em}#stand{font-size:30px;margin:0}
-#zoomzeile{display:flex;gap:12px;align-items:center;width:min(100%,420px)}#zoomzeile input{flex:1;padding:0;accent-color:var(--creme)}#zoomzeile output{width:3.2em;text-align:right}
+#lupe{position:absolute;top:8px;width:120px;height:120px;border-radius:50%;border:3px solid var(--hell);pointer-events:none}
+#text{font-size:18px;min-height:52px;margin:0;max-width:34em}#stand{font-size:30px;margin:0;white-space:pre-line;line-height:1.15}
+/* Frontkamera: Der Bildschirm zeigt zum Spieler und wird aus der Entfernung gelesen */
+.vorne #text{font-size:clamp(20px,5.5vw,34px)}.vorne.lauf canvas#c{max-height:30dvh}.vorne.lauf #stand{font-size:clamp(44px,13vw,110px);font-weight:700;color:var(--cyan)}
+#zoomzeile{display:flex;gap:12px;align-items:center;width:min(100%,420px)}#zoomzeile input{flex:1;padding:0;accent-color:var(--hell)}#zoomzeile output{width:3.2em;text-align:right}
 .k{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}video{position:absolute;width:1px;height:1px;opacity:0}[hidden]{display:none!important}
 </style></head><body>
 <video id="v" playsinline muted autoplay></video>
@@ -1864,35 +1901,53 @@ body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;
 <div id="buehne" hidden><canvas id="c"></canvas><canvas id="lupe" width="240" height="240" hidden></canvas></div>
 <label id="zoomzeile" hidden>Zoom<input id="zoom" type="range" min="1" max="5" step="0.05" value="1"><output id="zw">1,0×</output></label>
 <p id="stand" class="zahl"></p>
-<div class="k"><button class="haupt" id="an">Kamera starten</button><button class="haupt" id="passt" hidden>Raster passt</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
+<div class="k"><button class="haupt" id="an">Kamera starten</button><button id="wechsel">Mit Frontkamera starten</button><button class="haupt" id="passt" hidden>Raster passt</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
 <button id="dreh" hidden>Zahlen weiterdrehen</button><button id="hand" hidden>Von Hand setzen</button><button id="kal" hidden>Neu ausrichten</button><button id="leer" hidden>Scheibe ist leer</button></div>
 <script>
 const $=i=>document.getElementById(i),v=$('v'),c=$('c'),g=c.getContext('2d'),NAMEN=['20 und 5','6 und 13','3 und 17','11 und 8'],
 ORT=['oben','rechts','unten','links'];
 let modus='aus',pts=[],akt=null,raster=null,rasterBis=0,standbild=null,roh=document.createElement('canvas');
 let zoom=1,dig=1,hw=1,cx=.5,cy=.5,spur=null,kann=null,fund=null,stand=0,drehung=0;
+let vorne=false,auto=0,ruhig=0,zuletzt=null,ansage=false;
 const api=(p,b,t)=>fetch('api/'+p,{method:'POST',headers:{'Content-Type':t||'application/json'},body:t?b:JSON.stringify(b)});
 const warte=ms=>new Promise(r=>setTimeout(r,ms)),klemm=(x,a,b)=>Math.min(b,Math.max(a,x));
 const jpeg=()=>new Promise(r=>{ausschnitt(roh.getContext('2d'),roh.width,roh.height);roh.toBlob(r,'image/jpeg',.85)});
-const zeige=(...ids)=>['passt','ok','dreh','hand','kal','leer','zoomzeile'].forEach(i=>$(i).hidden=!ids.includes(i));
-$('an').onclick=async()=>{
+const zeige=(...ids)=>{['passt','ok','dreh','hand','kal','leer','zoomzeile','wechsel'].forEach(i=>$(i).hidden=!ids.includes(i));
+ document.body.className=(vorne?'vorne ':'')+modus};
+async function zaehlen(t,s){for(;s;s--){$('text').textContent=`${t} ${s} s`;await warte(1000)}}
+const oeffnen=()=>navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:vorne?'user':'environment'},width:{ideal:1920},height:{ideal:1080}}});
+async function starten(front){
  if(!navigator.mediaDevices){$('text').textContent='Die Kamera geht nur über die https-Adresse aus dem QR-Code.';return}
- try{v.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});await v.play()}
- catch(e){$('text').textContent=e.name=='NotAllowedError'?'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben und die Seite neu laden.':'Kamera ließ sich nicht starten: '+e.message;return}
- spur=v.srcObject.getVideoTracks()[0];const k=spur.getCapabilities?spur.getCapabilities():{};
- if(k.zoom&&k.zoom.max>1)kann=k.zoom;
- $('an').hidden=true;$('buehne').hidden=false;wach();setzeZoom(1);malen();suchen();schleife()};
+ const erstes=modus=='aus',vorher=vorne;let fehler='';
+ modus='wechsel';vorne=front;stand++;$('an').disabled=$('wechsel').disabled=true;
+ if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());     // viele Handys oeffnen nur eine Kamera zugleich
+ try{v.srcObject=await oeffnen()}
+ catch(e){fehler=e.name=='NotAllowedError'?'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben und die Seite neu laden.':'Kamera ließ sich nicht starten: '+e.message;
+  vorne=vorher;if(!erstes)try{v.srcObject=await oeffnen()}catch(e){location.reload();return}}
+ $('an').disabled=$('wechsel').disabled=false;
+ if(fehler){$('text').textContent=fehler;if(erstes){modus='aus';return}await warte(2500)}
+ try{await v.play()}catch(e){}
+ spur=v.srcObject.getVideoTracks()[0];
+ const ist=spur.getSettings().facingMode;if(ist)vorne=ist=='user';     // manche Geraete haben nur eine Kamera
+ const k=spur.getCapabilities?spur.getCapabilities():{};
+ kann=k.zoom&&k.zoom.max>1?k.zoom:null;cx=cy=.5;drehung=0;
+ $('wechsel').textContent=vorne?'Zur Rückkamera':'Zur Frontkamera';$('passt').textContent=vorne?'Ausrichten':'Raster passt';
+ $('an').hidden=true;$('buehne').hidden=false;wach();setzeZoom(1);suchen();if(erstes){malen();schleife()}}
+$('an').onclick=()=>starten(false);
+$('wechsel').onclick=()=>starten(!vorne);
 async function wach(){try{await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&modus!='aus')wach()});
 /* Zoom: erst die Reserve des Kamerabilds nutzen, dann den Zoom der Kamera, zuletzt vergroessern */
 let zoomt=false;
-function veraltet(){stand++;fund=null;$('passt').disabled=true}
+function veraltet(){stand++;fund=null;ruhig=0;passtFrei()}
+/* Vor der Frontkamera verdeckt man beim Druecken die Scheibe, deshalb geht der Knopf dort immer */
+function passtFrei(){$('passt').disabled=!vorne&&!(fund&&fund.ganz)}
 function setzeZoom(z){zoom=klemm(z,1,+$('zoom').max);
  const reserve=Math.max(1,Math.max(v.videoWidth,v.videoHeight)/1280),d=Math.min(zoom,reserve);
  hw=kann?klemm(zoom/d,1,kann.max):1;dig=zoom/hw;mitte(cx,cy);
  $('zoom').value=zoom;$('zw').textContent=zoom.toFixed(1).replace('.',',')+'×';veraltet();hwZoom()}
-async function hwZoom(){if(!kann||zoomt)return;zoomt=true;let z;
- do{z=hw;try{await spur.applyConstraints({advanced:[{zoom:Math.max(z,kann.min)}]})}catch(e){kann=null;setzeZoom(zoom);break}}while(z!=hw);
+async function hwZoom(){if(!kann||zoomt)return;zoomt=true;let z,sp;
+ do{z=hw;sp=spur;try{await sp.applyConstraints({advanced:[{zoom:Math.max(z,kann.min)}]})}catch(e){if(sp==spur){kann=null;setzeZoom(zoom);break}}}while(kann&&(z!=hw||sp!=spur));
  zoomt=false;veraltet()}
 function mitte(x,y){const h=.5/dig;cx=klemm(x,h,1-h);cy=klemm(y,h,1-h)}
 $('zoom').oninput=e=>setzeZoom(+e.target.value);
@@ -1900,28 +1955,45 @@ function ausschnitt(k,w,h){const b=v.videoWidth/dig,t=v.videoHeight/dig;k.imageS
 function masse(){const f=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*f),h=Math.round(v.videoHeight*f);
  if(w&&(roh.width!=w||roh.height!=h)){roh.width=c.width=w;roh.height=c.height=h;veraltet()}}
 /* Automatisch ausrichten */
-function suchen(){modus='suche';fund=raster=akt=null;start=null;$('lupe').hidden=true;stand++;$('stand').textContent='';zeige('passt','hand','zoomzeile');$('passt').disabled=true;$('text').textContent='Suche die Scheibe ...'}
+function suchen(){modus='suche';auto=ruhig=0;fund=raster=akt=null;$('passt').textContent=vorne?'Ausrichten':'Raster passt';start=null;$('lupe').hidden=true;stand++;$('stand').textContent='';zeige('passt','hand','zoomzeile','wechsel');passtFrei();$('text').textContent='Suche die Scheibe ...'}
 $('kal').onclick=suchen;
 $('dreh').onclick=()=>{drehung=(drehung+1)%10;stand++;$('text').textContent='Zahlen werden gedreht ...'};
-$('leer').onclick=()=>api('leer',{});
+$('leer').onclick=async()=>{if(vorne){ansage=true;$('leer').disabled=true;await zaehlen('Geh aus dem Bild. Die leere Scheibe wird eingelesen in',5);ansage=false;$('leer').disabled=false}
+ if(modus=='lauf')api('leer',{})};
 async function erkenne(extra=''){return(await api('erkennen?drehung='+drehung+extra,await jpeg(),'image/jpeg')).json()}
 async function sucheEinmal(){const n=stand,j=await erkenne();if(n!=stand||modus!='suche')return;
- fund=j.gefunden?j:null;$('passt').disabled=!fund||!fund.ganz;$('dreh').hidden=!fund;
+ fund=j.gefunden?j:null;passtFrei();$('dreh').hidden=!fund&&!vorne;
+ if(vorne)return sucheVorne();
  $('text').textContent=!fund?'Suche die Scheibe ... Näher heranzoomen oder für mehr Licht sorgen hilft.'
   :!fund.ganz?'Scheibe erkannt, aber nicht ganz im Bild.'
   :fund.groesse<.55?'Scheibe erkannt. Zoome noch näher heran, dann wird es genauer.'
   :'Scheibe erkannt. Handy fest hinstellen und prüfen: Raster auf den Drähten, Zahlen richtig?'}
-$('passt').onclick=async()=>{let f=fund;if(!f)return;modus='fest';zeige();$('text').textContent='Handy nicht berühren, Ausrichtung wird fixiert ...';
+/* Frontkamera: nach dem Druecken aus dem Bild gehen, dann richtet sich die Kamera allein aus */
+const AUSDEMBILD='Geh aus dem Bild. Die Kamera richtet sich aus in';
+async function sucheVorne(){
+ if(!auto){$('text').textContent=!fund?'Suche die Scheibe ... Der Bildschirm muss zur Scheibe zeigen.':!fund.ganz?'Scheibe erkannt, aber nicht ganz im Bild.'
+  :'Scheibe erkannt. Stimmen die Zahlen? Dann „Ausrichten“ drücken und aus dem Bild gehen.';return}
+ if(Date.now()<auto)return;
+ const p=fund&&fund.ganz?fund.punkte:null;
+ ruhig=p&&zuletzt&&p.every((q,i)=>Math.hypot(q[0]-zuletzt[i][0],q[1]-zuletzt[i][1])<.006)?ruhig+1:0;zuletzt=p;
+ $('text').textContent=p?'Scheibe erkannt, Ausrichtung wird fixiert ...':'Warte auf freie Sicht auf die ganze Scheibe ...';
+ if(ruhig<2)return;
+ modus='fest';zeige();if(!await fixieren(p))suchen()}
+setInterval(()=>{const s=Math.ceil((auto-Date.now())/1000);if(modus=='suche'&&auto&&s>0)$('text').textContent=`${AUSDEMBILD} ${s} s`},200);
+$('passt').onclick=async()=>{
+ if(vorne){auto=auto?0:Date.now()+6000;ruhig=0;zuletzt=null;$('passt').textContent=auto?'Abbrechen':'Ausrichten';return}
+ let f=fund;if(!f)return;modus='fest';zeige();$('text').textContent='Handy nicht berühren, Ausrichtung wird fixiert ...';
  await warte(900);
  for(let i=0;i<3;i++){try{const j=await erkenne();if(j.gefunden&&j.ganz){f=j;break}}catch(e){}}
  if(!await fixieren(f.punkte))suchen()};
 async function fixieren(p){let r,j;try{r=await api('kalibrieren',{punkte:p,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
  if(!r.ok){$('text').textContent=j.fehler;await warte(2500);return false}
- raster=j.raster;rasterBis=Date.now()+8000;modus='lauf';zeige('leer','kal');return true}
+ raster=j.raster;rasterBis=Date.now()+(vorne?20000:8000);modus='lauf';zeige('leer','kal','wechsel');return true}
 /* Von Hand ausrichten, falls die Automatik nichts findet */
-$('hand').onclick=()=>{modus='kal';pts=[];akt=null;raster=fund=null;standbild=document.createElement('canvas');
+$('hand').onclick=async()=>{if(vorne){modus='fest';zeige();await zaehlen('Geh aus dem Bild. Foto der Scheibe in',5)}
+ modus='kal';pts=[];akt=null;raster=fund=null;standbild=document.createElement('canvas');
  standbild.width=roh.width;standbild.height=roh.height;ausschnitt(standbild.getContext('2d'),roh.width,roh.height);
- zeige('ok','kal');$('ok').disabled=true;frage()};
+ zeige('ok','kal','wechsel');$('ok').disabled=true;frage()};
 function frage(){const i=pts.length;$('text').textContent=`Punkt ${i+1} von 4 (${ORT[i]}): Außenkante des Doppelrings antippen, genau am Draht zwischen ${NAMEN[i]}.`}
 const pos=e=>{const r=c.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
 let start=null;const finger=new Map();let griff=null;
@@ -1940,6 +2012,7 @@ $('ok').onclick=async()=>{pts.push(akt);akt=null;$('ok').disabled=true;$('lupe')
  if(pts.length<4)return frage();
  modus='fest';zeige();let p=pts;$('text').textContent='Wird fixiert ...';
  try{const b=await new Promise(r=>standbild.toBlob(r,'image/jpeg',.9)),j=await(await api('erkennen?punkte='+pts.flat().map(x=>x.toFixed(5)).join(','),b,'image/jpeg')).json();if(j.gefunden)p=j.punkte}catch(e){}
+ if(vorne)await zaehlen('Geh aus dem Bild. Es geht los in',5);
  if(!await fixieren(p))$('hand').onclick()};
 function kreuz(p,f){const x=p[0]*c.width,y=p[1]*c.height;g.strokeStyle=f;g.lineWidth=2;g.beginPath();g.moveTo(x-16,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+16,y);g.moveTo(x,y-16);g.lineTo(x,y-3);g.moveTo(x,y+3);g.lineTo(x,y+16);g.stroke()}
 function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
@@ -1957,7 +2030,7 @@ function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
 async function schleife(){for(;;){await warte(130);if(document.hidden||!roh.width||!v.videoWidth)continue;
  try{if(modus=='suche')await sucheEinmal();
  else if(modus=='lauf'){const j=await(await api('bild',await jpeg(),'image/jpeg')).json();
-  if(modus=='lauf'){$('text').textContent=j.text;$('stand').textContent=j.name?`${j.name}: ${j.rest}   ${j.darts.join('  ')}`:''}}
+  if(modus=='lauf'){if(!ansage)$('text').textContent=j.text;$('stand').textContent=j.name?`${j.name}: ${j.rest}${vorne?'\\n':'   '}${j.darts.join('  ')}`:''}}
  }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await warte(1000)}}}
 </script></body></html>"""
 

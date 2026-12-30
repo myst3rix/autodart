@@ -16,6 +16,18 @@ Scheibe das Bild füllt. Sie wird automatisch erkannt: Liegt das Raster auf den 
 Zahlen, „Raster passt“ drücken. Verrutscht die Kamera später bei leerer Scheibe, richtet sich das
 Programm selbst neu aus.
 
+### Frontkamera
+
+Mit „Mit Frontkamera starten“ (oder später „Zur Frontkamera“) schaut die Selfiekamera auf die Scheibe. Der Bildschirm
+zeigt dann zu dir und du siehst Rest und Darts groß am Handy. „Ausrichten“ drücken und aus dem Bild gehen: Nach sechs
+Sekunden richtet sich die Kamera von selbst aus, sobald die Scheibe frei zu sehen ist. Frontkameras sind oft unschärfer
+als die Rückkamera. Stell das Handy dafür näher an die Scheibe.
+
+## Average
+
+Die Anzeige zeigt für jeden Spieler den Average (Punkte je drei Darts) über das ganze Spiel, ab dem zweiten Leg darunter
+auch den des laufenden Legs. Links neben dem Namen steht der Weg zum Finish.
+
 ## Online spielen
 
 Auf der Live-Seite „Online spielen“ drücken und den QR-Code oder Link an einen Freund schicken. Er öffnet ihn im
