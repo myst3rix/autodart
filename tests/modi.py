@@ -33,18 +33,23 @@ with tempfile.TemporaryDirectory() as t:
 
     # Ohne Leg-Ziel geht es immer weiter
     s.neu(["Flo", "Max"], 170, True)
+    assert not s.stand()["weiterspielen"]                    # noch kein Dart geworfen
+    werfen(s, "0"); assert s.stand()["weiterspielen"]
+    s.zurueck()
     leg_gewinnen(s, 0)
-    assert not s.stand()["ende"]
+    assert not s.stand()["ende"] and not s.stand()["weiterspielen"]
     s.naechstes_leg()
+    assert s.stand()["weiterspielen"]
     assert s.stand()["leg_nr"] == 2 and s.stand()["spieler"][0]["legs"] == 1
 
     # Ranked: First to 2, danach Revanche als neues Match
     s.neu(["Flo", "Max"], 170, True, ziel_legs=2, ranked=True)
-    leg_gewinnen(s, 0); s.naechstes_leg(); leg_gewinnen(s, 1); s.naechstes_leg()
+    leg_gewinnen(s, 0); assert s.stand()["weiterspielen"]    # Leg vorbei, Match noch nicht
+    s.naechstes_leg(); leg_gewinnen(s, 1); s.naechstes_leg()
     assert s.stand()["leg_nr"] == 3 and s.stand()["match_sieger"] is None and not s.rangliste()
     leg_gewinnen(s, 0)
     st = s.stand()
-    assert st["ende"] and st["match_sieger"] == 0 and [p["elo"]["punkte"] for p in st["spieler"]] == [1016, 984]
+    assert st["ende"] and not st["weiterspielen"] and st["match_sieger"] == 0 and [p["elo"]["punkte"] for p in st["spieler"]] == [1016, 984]
     s.zurueck()                                              # Siegwurf zurueckgenommen: Wertung auch
     assert not s.rangliste() and s.stand()["spieler"][0]["elo"]["punkte"] == 1000
     werfen(s, "Bull")
@@ -66,7 +71,7 @@ with tempfile.TemporaryDirectory() as t:
     assert s.stand()["spieler"][0]["rest"] == "Bull", s.stand()
     werfen(s, "25")
     st = s.stand()
-    assert st["ende"] and st["training"]["ergebnis"] == 22 and not st["training"]["neuer_rekord"]
+    assert st["ende"] and not st["weiterspielen"] and st["training"]["ergebnis"] == 22 and not st["training"]["neuer_rekord"]
     s.naechstes_leg()
     for i in range(1, 21, 3):
         aufnahme(s, *(str(i + k) if i + k < 21 else "Bull" for k in range(3)))
