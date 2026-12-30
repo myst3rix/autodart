@@ -15,8 +15,8 @@ const bereit=(async()=>{
  await new Promise((ok,nein)=>py.FS.syncfs(true,e=>e?nein(e):ok()));
  py.FS.writeFile(ORDNER+'/autodart.py',programm);py.FS.writeFile(ORDNER+'/programm.py',bruecke);py.unpackArchive(qr,'zip',{extractDir:'/lib/qr'});
  py.runPython(`import sys; sys.path[:0] = ["${ORDNER}", "/lib/qr"]; sys.dont_write_bytecode = True`);
- const m=py.pyimport('programm');m.starten(await version);return m})();
+ const m=py.pyimport('programm');m.starten(await version,self.name=='gast');return m})();
 bereit.catch(e=>postMessage({fehler:String(e.message||e)}));
-onmessage=async({data:{nr,weg,koerper}})=>{
- try{const m=await bereit,a=await m.anfrage(weg,koerper||undefined),[status,typ,bytes]=a.toJs();a.destroy();postMessage({nr,status,typ,bytes})}
+onmessage=async({data:{nr,weg,koerper,vomFreund}})=>{
+ try{const m=await bereit,a=await m.anfrage(weg,koerper||undefined,!!vomFreund),[status,typ,bytes]=a.toJs();a.destroy();postMessage({nr,status,typ,bytes})}
  catch(e){console.error(e);postMessage({nr,status:500,typ:'text/plain',bytes:new Uint8Array()})}};

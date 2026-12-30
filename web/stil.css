@@ -1,4 +1,4 @@
-#monline,#warnung{display:none!important}
+#warnung{display:none!important}
 #laden{position:fixed;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:24px;background:var(--grund);font-size:20px}
 #hier{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--grund)}
 #hier>div{display:flex;gap:10px;flex-wrap:wrap;padding:10px 12px}#hier iframe{flex:1;width:100%;border:0}#hier .gross{display:none}

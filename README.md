@@ -68,10 +68,15 @@ auch mit einem Gerät allein („Kamera auf diesem Gerät öffnen“). Beim erst
 
 Die Erkennung ist dieselbe wie im Programm. Kamerabilder gehen direkt vom Handy zur Anzeige und werden nicht gespeichert.
 Beide Geräte finden sich über den kostenlosen Vermittler von PeerJS, der keine Bilder sieht. Spielstände und Rangliste
-liegen nur im Browser des jeweiligen Geräts. Den Online Modus gibt es dort nicht.
+liegen nur im Browser des jeweiligen Geräts.
+
+Der Online Modus geht dort auch: „Online Modus“ wählen und QR-Code oder Link an einen Freund schicken. Die beiden Browser
+verbinden sich direkt, ohne Tunnel und Wartezeit. Jeder wertet seine eigene Kamera aus, übertragen werden nur die Würfe.
+Der Spielstand liegt bei dem, der eingeladen hat. Lädt er die Seite neu, geht die Runde weiter.
 
 Die Seite entsteht bei jeder Änderung an `main` neu (`.github/workflows/webseite.yml`). Selbst bauen und testen:
-`py web/bauen.py`, dann `py tests/webseite.py`.
+`py web/bauen.py`, dann `py tests/webseite.py` (mit `handy` oder `online` am Ende auch die
+Verbindung zwischen zwei Geräten, siehe Kopf der Datei).
 
 ## Aktualisieren
 

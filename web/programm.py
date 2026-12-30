@@ -2,7 +2,9 @@
 import asyncio
 import io
 import json
+import secrets
 import sys
+import time
 import types
 from unittest.mock import MagicMock
 
@@ -59,11 +61,121 @@ class Zuhoerer:
         js.melden(stand)
 
 
-class Anfrage:
-    app = {A.ORT: A.HIER}
+# ---------------------------------------------------------------- Online: Freund in einem anderen Browser
+class FernAuge:
+    """Steht fuer die Scheibe des Freundes. Sein Browser wertet die Kamera selbst aus und meldet nur das Ergebnis."""
+    probe = H = None
+    steckt = ziehen = False
 
-    def __init__(self, query, koerper):
-        self.query, self.koerper = query, koerper
+    def __init__(self):
+        self.status, self.text = "aus", ""
+        self.letzte = 0                # Nummer des letzten Ereignisses: nach Funkloechern kommt es doppelt
+        self.befehl = [0, False]       # zaehlt hoch, sobald der Freund "Darts ziehen" abwarten soll
+
+    def ziehen_abwarten(self, an=True):
+        self.befehl = [self.befehl[0] + 1, bool(an)]
+
+    def bild(self, meldung):
+        m = json.loads(meldung)
+        self.status, self.text = str(m["status"])[:20], str(m["text"])[:200]
+        e = m.get("ereignis")
+        if not e or int(e["nr"]) <= self.letzte:
+            return None
+        self.letzte = int(e["nr"])
+        if e["art"] == "gezogen":
+            return ("gezogen",)
+        x, y = float(e["x"]), float(e["y"])
+        return ("wurf", A.werten(x, y)) if abs(x) < 1000 and abs(y) < 1000 else None
+
+
+def fern_platz():
+    platz = A.Platz()
+    platz.auge = FernAuge()
+    return platz
+
+
+class Online(A.Online):
+    """Statt des Tunnels eine direkte Verbindung der beiden Browser. Aufgebaut wird sie in anzeige.js."""
+    DATEI = A.ORDNER / "online.json"   # damit die Runde ein Neuladen der Seite uebersteht
+
+    def start(self):
+        if not self.laeuft():
+            self._zuruecksetzen("verbinden", "Link wird vorbereitet ...")
+            self.code = "easydarts-" + secrets.token_hex(16)
+            self.kontakt = time.monotonic()
+            A.plaetze[A.FREUND] = fern_platz()
+            A.melden()
+
+    def bereit(self, link):
+        if self.status == "verbinden":
+            self.status, self.text, self.link = "an", "Schick deinem Freund den QR-Code oder den Link.", link
+            self.merken()
+            A.melden()
+
+    def merken(self):
+        self.DATEI.write_text(json.dumps([self.code, self.link, self.freund, time.time()]), "utf-8")
+        js.sichern()
+
+    async def stop(self):
+        self._zuruecksetzen()
+        A.plaetze[A.FREUND] = fern_platz()
+        self.DATEI.unlink(missing_ok=True)
+        js.sichern()
+        A.melden()
+
+    def fortsetzen(self):
+        try:
+            code, link, freund, zeit = json.loads(self.DATEI.read_text("utf-8"))
+        except (OSError, ValueError):
+            return
+        if time.time() - zeit < 3 * 3600:
+            self.status, self.text = "an", "Schick deinem Freund den QR-Code oder den Link."
+            self.code, self.link, self.freund, self.kontakt = code, link, freund, time.monotonic()
+            A.plaetze[A.FREUND] = fern_platz()
+
+    def stand(self):
+        return {**super().stand(), "code": self.code}
+
+
+online = A.online = Online()
+
+
+async def beitreten(req):
+    r = await A.api_beitreten(req)
+    online.merken()
+    return r
+
+
+async def fern_bild(req):
+    r = await A.api_bild(req)
+    r.body = json.dumps({**json.loads(r.body), "befehl": A.plaetze[A.FREUND].auge.befehl}).encode()
+    return r
+
+
+async def online_bereit(req):
+    online.bereit((await req.read()).decode())
+    return Antwort()
+
+
+class Eigenes:
+    """Browser des Freundes: wertet seine Kamera hier aus. Spielstand und Regeln liegen beim Gastgeber."""
+    async def bild(self, req):
+        platz = A.plaetze[A.HIER]
+        jpg = await req.read()
+        platz.bild_da(jpg)
+        erg = platz.auge.bild(jpg)
+        platz.auge.probe = None
+        e = {"art": erg[0], **({"x": erg[1]["x"], "y": erg[1]["y"]} if erg[0] == "wurf" else {})} if erg else None
+        return json_antwort({"status": platz.auge.status, "text": platz.auge.text, "ereignis": e})
+
+    async def ziehen(self, req):
+        A.plaetze[A.HIER].auge.ziehen_abwarten(await req.json())
+        return Antwort()
+
+
+class Anfrage:
+    def __init__(self, query, koerper, ort):
+        self.query, self.koerper, self.app = query, koerper, {A.ORT: ort}
 
     async def read(self):
         return self.koerper
@@ -72,29 +184,38 @@ class Anfrage:
         return json.loads(self.koerper)
 
 
+eigenes = Eigenes()
 WEGE = {"api/bild": A.api_bild, "api/erkennen": A.api_erkennen, "api/kalibrieren": A.api_kalibrieren,
-        "api/leer": A.api_leer, "api/spiel": A.api_spiel, "api/aktion": A.api_aktion,
-        "api/menue": A.api_menue, "bild.jpg": A.bild_jpg}
+        "api/leer": A.api_leer, "api/spiel": A.api_spiel, "api/aktion": A.api_aktion, "api/online": A.api_online,
+        "api/menue": A.api_menue, "bild.jpg": A.bild_jpg, "online/bereit": online_bereit,
+        "eigenes/bild": eigenes.bild, "eigenes/ziehen": eigenes.ziehen}
+FREUND_DARF = {"stand": A.gast_stand, "api/beitreten": beitreten, "api/aktion": A.api_aktion, "api/bild": fern_bild}
 
 
-async def anfrage(adresse, koerper):
+async def anfrage(adresse, koerper, vom_freund=False):
     weg, _, rest = adresse.partition("?")
     query = dict(p.partition("=")[::2] for p in rest.split("&") if p)
-    if weg == "qr.svg":
+    roh = koerper.to_bytes() if koerper else b""
+    if weg == "qr.svg" and not vom_freund:
         import qrcode.image.svg
         out = io.BytesIO()
-        qrcode.make(koerper.to_bytes().decode(), border=2, image_factory=qrcode.image.svg.SvgPathImage).save(out)
+        qrcode.make(roh.decode(), border=2, image_factory=qrcode.image.svg.SvgPathImage).save(out)
         r = Antwort(body=out.getvalue(), content_type="image/svg+xml")
-    elif weg in WEGE:
-        r = await WEGE[weg](Anfrage(query, koerper.to_bytes() if koerper else b""))
+    elif vom_freund and weg in FREUND_DARF and online.status == "an":
+        online.kontakt = time.monotonic()
+        r = await FREUND_DARF[weg](Anfrage(query, roh, A.FREUND))
+    elif weg in WEGE and not vom_freund:
+        r = await WEGE[weg](Anfrage(query, roh, A.HIER))
     else:
         r = Antwort(status=404)
     return r.status, r.content_type, r.body
 
 
-def starten(version):
+def starten(version, gast):
     global takt
     A.VERSION = version
+    if not gast:
+        online.fortsetzen()
     A.zuhoerer.add(Zuhoerer())
     takt = A.takt(None)
     asyncio.ensure_future(takt.__anext__())

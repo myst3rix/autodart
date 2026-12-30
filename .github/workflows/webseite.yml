@@ -26,11 +26,12 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python web/bauen.py
       - run: python tests/webseite.py
-      - name: Handy als Kamera
+      - name: Handy als Kamera und Online Modus
         run: |
           npx --yes peer@1.0.2 --host 127.0.0.1 --port 9123 &
           sleep 10
           python tests/webseite.py handy
+          python tests/webseite.py online
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
