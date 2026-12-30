@@ -1,0 +1,53 @@
+name: Webseite
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    name: Webversion bauen und durchspielen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: web/.cache
+          key: pyodide-${{ hashFiles('web/bauen.py') }}
+      - run: python -m pip install -q -r requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python web/bauen.py
+      - run: python tests/webseite.py
+      - name: Handy als Kamera
+        run: |
+          npx --yes peer@1.0.2 --host 127.0.0.1 --port 9123 &
+          sleep 10
+          python tests/webseite.py handy
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  veroeffentlichen:
+    name: Veröffentlichen
+    needs: bauen
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

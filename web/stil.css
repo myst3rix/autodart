@@ -1,0 +1,9 @@
+#monline,#warnung{display:none!important}
+#laden{position:fixed;inset:0;z-index:9;display:grid;place-content:center;text-align:center;padding:24px;background:var(--grund);font-size:20px}
+#hier{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--grund)}
+#hier>div{display:flex;gap:10px;flex-wrap:wrap;padding:10px 12px}#hier iframe{flex:1;width:100%;border:0}#hier .gross{display:none}
+#hier.klein{inset:auto 12px 12px auto;width:168px;height:126px;border:2px solid var(--linie);border-radius:8px;overflow:hidden}
+#hier.klein>div{display:none}#hier.klein iframe{flex:none;width:504px;height:378px;transform:scale(.333);transform-origin:0 0}
+#hier.klein .gross{display:block;position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#adr{font-size:14px}
+body:has(#hier) #kamerabox{display:none}
