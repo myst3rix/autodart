@@ -89,6 +89,22 @@ with tempfile.TemporaryDirectory() as t:
     assert s.stand()["ende"] and s.stand()["spieler"][0]["rest"] == 1080 and s.stand()["spieler"][0]["average"] == 108.0
     assert s.menue()["rekorde"]["Flo"] == {"uhr": 21, "bob": -9, "punkte": 1080}
     assert "Highscore" in s.als_csv()
+    # Darts gezogen: Highscore beginnt von selbst neu, der letzte Durchgang bleibt korrigierbar
+    s.gezogen()
+    st = s.stand()
+    assert not st["ende"] and st["spieler"][0]["rest"] == 0 and st["training"]["wert"] == "1/10"
+    assert st["training"]["letztes"] == 1080 and not st["training"]["letztes_rekord"] and st["training"]["rekord"] == 1080
+    s.zurueck()
+    assert s.stand()["spieler"][0]["rest"] == 1020 and s.stand()["training"]["wert"] == "10/10"
+    werfen(s, "T19"); assert s.stand()["training"]["ergebnis"] == 1077
+    s.wurf({"name": "1", "punkte": 1, "mult": 1, "x": 0, "y": 0}, kamera=True)    # Darts stecken noch
+    assert s.stand()["ende"]
+    werfen(s, "T20")                                         # von Hand: zaehlt schon fuer den neuen Durchgang
+    assert s.stand()["spieler"][0]["rest"] == 60 and "letztes" not in s.stand()["training"]
+    for _ in range(9):
+        s.weiter()
+    werfen(s, "20", "20"); s.gezogen()                       # letzte Aufnahme mit nur zwei erkannten Darts
+    assert s.stand()["training"]["letztes"] == 100 and s.stand()["training"]["wert"] == "1/10"
     s.speichern()
     assert A.Spiel().menue() == s.menue()                    # uebersteht einen Neustart
 print("Alle Modi rechnen richtig")
