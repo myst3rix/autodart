@@ -1738,7 +1738,7 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 .tz>:not(.tn):not(.tw){align-self:stretch;display:grid;place-content:center}
 .tn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tz small{display:block;font-size:clamp(13px,1.3vw,16px);line-height:1.35;color:var(--matt)}.tn small{color:#48506e}
-.tr{color:var(--cyan);font-size:clamp(46px,7.6vw,104px);font-weight:700;line-height:1}
+.tr small{font-weight:400}.tr{color:var(--cyan);font-size:clamp(46px,7.6vw,104px);font-weight:700;line-height:1}
 .tz.dran .tn::before{content:"";position:absolute;left:0;top:50%;margin-top:-13px;border:13px solid transparent;border-left-color:var(--pink);border-right:0}
 .tw{position:absolute;right:100%;top:10%;bottom:10%;margin-right:6px;padding:0 14px;display:grid;place-items:center;white-space:nowrap;font-size:clamp(16px,1.9vw,25px);background:#232637;border-radius:4px;color:#8f97b0}
 .tz.dran .tw{color:var(--hell);background:#343952}.tn .twk{display:none;font-weight:600}
@@ -1746,7 +1746,9 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h
 .marke{font-weight:700;white-space:nowrap}.marke i{font-style:normal;background:var(--hell);color:var(--tinte);padding:0 6px;margin-left:4px}
 #tafel.viele .tn{min-height:62px;padding-block:5px}#tafel.viele .tz{font-size:clamp(20px,2.4vw,32px)}#tafel.viele .tr{font-size:clamp(32px,4vw,54px)}
 @media(max-width:700px){#tafel{--sp:minmax(0,1fr) 82px 40px 92px}#tafel.weg{padding-left:0}.tw{display:none}.tn .twk{display:block}.tn,.tk>:first-child,.tf{padding-left:18px}}
-@media(prefers-reduced-motion:reduce){#tafel{transition:none}}
+@keyframes wurf{0%{transform:scale(2.4);opacity:0;color:var(--cyan)}45%{transform:scale(.9);opacity:1;color:var(--cyan)}65%{transform:scale(1.08)}100%{transform:none}}
+#aufnahme .neu{display:block;animation:wurf .6s ease-out both}
+@media(prefers-reduced-motion:reduce){#tafel{transition:none}#aufnahme .neu{animation:none}}
 #aufnahme{display:grid;grid-template-columns:repeat(3,1fr) 1.1fr;gap:10px;margin-bottom:14px}
 #aufnahme>*{font-size:clamp(26px,4vw,46px);min-height:84px;padding:6px;text-align:center;display:grid;place-items:center;border-radius:6px;font-weight:600}
 #aufnahme>:last-child{background:var(--platte);color:var(--tinte)}
@@ -1855,18 +1857,36 @@ if(GAST){for(const i of['online','neu','csv','adr','warnung'])$(i).hidden=true;$
 function kameraZeigen(){const k=S.kamera;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
  $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
 const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
+/* Zahlen laufen zum neuen Wert, auch wenn die Anzeige zwischendurch neu aufgebaut wird */
+const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
+let laeufe={},laeuft=false,partie='',geworfen=[];
+const jetztWert=l=>{const a=Math.min(1,(performance.now()-l.t)/l.dauer);return Math.round(l.von+(l.ziel-l.von)*(1-(1-a)**3))};
+function zahl(k,ziel,e,springt,dauer){let l=laeufe[k];
+ if(!l||RUHIG.matches||springt(ziel,l.ziel))l=laeufe[k]={von:ziel,ziel,t:0,dauer};
+ else if(l.ziel!=ziel)l=laeufe[k]={von:jetztWert(l),ziel,t:performance.now(),dauer};
+ l.e=e;e.textContent=jetztWert(l);if(!laeuft){laeuft=true;requestAnimationFrame(schritt)}}
+function schritt(){let weiter=false;for(const l of Object.values(laeufe)){l.e.textContent=jetztWert(l);if(performance.now()-l.t<l.dauer)weiter=true}
+ laeuft=weiter;if(weiter)requestAnimationFrame(schritt)}
+function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={name,t:performance.now()};
+ const e=el('span',name||'–'),alt=performance.now()-geworfen[i].t;if(name&&alt<600){e.className='neu';e.style.animationDelay=-alt+'ms'}return e}
 function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen();
  const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
+ const p=JSON.stringify([s.leg_nr,s.start,s.spieler.map(x=>x.name)]);if(p!=partie){partie=p;laeufe={};geworfen=d.map(x=>({name:x.name,t:-1e4}))}
  $('runde').textContent=`Leg ${s.leg_nr} – ${s.start}${s.doppel_aus?', Doppel aus':''}`;
  $('tafel').classList.toggle('weg',s.spieler.some(p=>p.finish));$('tafel').classList.toggle('viele',s.spieler.length>4);
  $('spieler').replaceChildren(...s.spieler.map((p,i)=>{const e=el('div',null,'tz'+(i==s.dran&&s.sieger==null?' dran':'')),n=el('div',null,'tn'),a=el('div',komma(p.average)),weg=p.finish&&p.finish.join(' ');
   const wo=!s.orte.includes(1)?'':s.orte[i]==(GAST?1:0)?' · an dieser Scheibe':GAST||s.online.da?' · online'+(s.gegner_kamera?'':', Kamera aus'):' · online, nicht erreichbar';
   n.append(el('b',p.name));if(weg)n.append(el('small',weg,'twk'));n.append(el('small',`Höchste ${p.hoechste}${wo}`));
   if(s.leg_nr>1)a.append(el('small',`Leg ${komma(p.average_leg)}`));
-  e.append(n,a,el('div',p.legs),el('div',p.rest,'tr'));if(weg)e.append(el('div',weg,'tw'));return e}));
- $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',d[i]?d[i].name:'–',wahl==i?'wahl':'');k.disabled=!d[i]||!darf();
+  /* Waehrend der Aufnahme bleibt der alte Rest stehen. Erst wenn sie endet, wird heruntergezaehlt */
+  const steht=o&&!o.zu&&o.spieler==i&&s.sieger==null?o.punkte:0,z=el('span'),t=el('div',null,'tr');t.append(z);if(steht)t.append(el('small',`danach ${p.rest}`));
+  zahl('rest'+i,p.rest+steht,z,(neu,alt)=>neu>alt,1200);
+  e.append(n,a,el('div',p.legs),t);if(weg)e.append(el('div',weg,'tw'));return e}));
+ const summe=el('div');
+ $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]||!darf();
   k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
-  k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),el('div',o?(o.bust?'Bust':o.punkte):0));
+  k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),summe);
+ if(o&&o.bust){summe.textContent='Bust';delete laeufe.summe}else zahl('summe',o?o.punkte:0,summe,neu=>!neu,500);
  $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
   :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das Leg!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
