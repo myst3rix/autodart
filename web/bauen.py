@@ -104,6 +104,9 @@ def bauen(ziel):
         A.KAMERA, skripte("kamera"),
         ("PC nicht erreichbar. Läuft das Programm noch?", "Die Anzeige antwortet nicht. Ist EasyDarts dort noch offen?"),
         ("PC nicht erreichbar.", "Die Anzeige antwortet nicht.")), "utf-8")
+    groessen = {f.name: f.stat().st_size for f in (ziel / "pyodide").iterdir()
+                if f.suffix != ".mjs"}         # fuer den Ladescreen; Skripte laedt der Browser selbst
+    (ziel / "groessen.json").write_text(json.dumps(groessen), "utf-8")
     try:
         version = subprocess.run(["git", "-C", str(WEB), "rev-parse", "--short", "HEAD"],
                                  capture_output=True, text=True).stdout.strip()
