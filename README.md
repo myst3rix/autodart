@@ -16,6 +16,13 @@ Scheibe das Bild füllt. Sie wird automatisch erkannt: Liegt das Raster auf den 
 Zahlen, „Raster passt“ drücken. Verrutscht die Kamera später bei leerer Scheibe, richtet sich das
 Programm selbst neu aus.
 
+### Webcam am Laptop oder PC
+
+Statt des Handys geht auch eine Webcam am selben Gerät: Neben dem QR-Code „Webcam in neuem Tab öffnen“ anklicken, die
+Webcam starten und ausrichten. Danach zurück zum Tab mit dem Spielstand wechseln und den Kamera-Tab offen lassen, er
+läuft im Hintergrund weiter. Hängen mehrere Kameras am PC, lässt sich dort die richtige auswählen. Steht man beim
+Ausrichten selbst im Bild, hilft „Mit Selbstauslöser ausrichten“.
+
 ### Frontkamera
 
 Mit „Mit Frontkamera starten“ (oder später „Zur Frontkamera“) schaut die Selfiekamera auf die Scheibe. Der Bildschirm
@@ -64,7 +71,7 @@ vom Freund werden nicht gespeichert. Während einer Online-Verbindung wartet Eas
 
 Unter https://myst3rix.github.io/autodart/ läuft EasyDarts komplett im Browser, ohne Installation und ohne deinen PC.
 Die Seite auf einem Laptop oder Tablet öffnen und den QR-Code mit dem Handy scannen, das auf die Scheibe schaut. Es geht
-auch mit einem Gerät allein („Kamera auf diesem Gerät öffnen“). Beim ersten Öffnen lädt die Seite etwa 25 MB.
+auch mit einem Gerät allein: „Webcam in neuem Tab öffnen“ oder „Kamera auf diesem Gerät öffnen“ (im selben Fenster). Beim ersten Öffnen lädt die Seite etwa 25 MB.
 
 Die Erkennung ist dieselbe wie im Programm. Kamerabilder gehen direkt vom Handy zur Anzeige und werden nicht gespeichert.
 Beide Geräte finden sich über den kostenlosen Vermittler von PeerJS, der keine Bilder sieht. Spielstände und Rangliste
@@ -90,6 +97,8 @@ Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. 
 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
 Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 Pixel je Wurf.
+
+`py tests/tabs.py` spielt mit Anzeige und Webcam in zwei Tabs, der Kamera-Tab liegt dabei verdeckt im Hintergrund.
 
 `py tests/online.py` spielt eine Online-Runde mit zwei künstlichen Kameras, ohne echten Tunnel.
 
