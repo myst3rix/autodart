@@ -98,9 +98,9 @@ Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
 Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 Pixel je Wurf.
 
-`py tests/tabs.py` spielt mit Anzeige und Webcam in zwei Tabs, der Kamera-Tab liegt dabei verdeckt im Hintergrund.
-
 `py tests/online.py` spielt eine Online-Runde mit zwei künstlichen Kameras, ohne echten Tunnel.
+
+`py tests/tabs.py` spielt mit Anzeige und Webcam in zwei Tabs, der Kamera-Tab liegt dabei verdeckt im Hintergrund.
 
 ## Erkennungsprotokoll
 
