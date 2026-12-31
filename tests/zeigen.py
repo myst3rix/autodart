@@ -1,4 +1,4 @@
-"""Auf einen steckenden Dart zeigen: Wird genau dieser nochmal gemessen und ein falsches Feld korrigiert?
+"""Mit dem Finger erst auf einen steckenden Dart, dann auf das richtige Feld zeigen: Wird genau dieser Dart korrigiert?
 python tests/zeigen.py [Winkel seitlich] [Winkel hoch]"""
 import asyncio
 import math
@@ -28,6 +28,14 @@ class Anfrage:
         return self.jpg
 
 
+class Tippen(Anfrage):
+    def __init__(self, **b):
+        self.b = b
+
+    async def json(self):
+        return self.b
+
+
 def bild(darts, finger=None):
     jpg = S.szene(cam, darts, rng, 1 + rd.gauss(0, .01))
     return jpg if finger is None else S.hand(jpg, finger + [rd.gauss(0, 1.5), rd.gauss(0, 1.5)])   # niemand haelt ganz still
@@ -46,16 +54,30 @@ def felder():
     return [d["name"] for d in A.spiel.leg["aufnahmen"][-1]["darts"]]
 
 
-def zeigen(darts, d):
-    ziel = S.flight(cam, d)
-    for k in (500, 250, 100):                  # Hand kommt ins Bild
+def kommen(darts, ziel):
+    for k in (500, 250, 100):
         schicken(darts, 0.1, ziel + [k, k * .6])
-    schicken(darts, 1.4, ziel)
-    meldung = A.plaetze[0].kamera()
+
+
+def gehen(darts, ziel):
     for k in (100, 250, 500):
         schicken(darts, 0.1, ziel + [k, k * .6])
-    schicken(darts, 1.5)
-    return meldung
+    schicken(darts, 1)
+
+
+def punkt(winkel, r):
+    return S.proj(cam, (*A.polar(winkel, r), 0))[0]
+
+
+def kamera():
+    return A.plaetze[0].kamera()
+
+
+def waehlen(darts, i):
+    ziel = S.flight(cam, darts[i])
+    kommen(darts, ziel)
+    schicken(darts, 1.3, ziel)
+    pruefen(kamera()["pruefen"] == [i] and "Zeig jetzt" in kamera()["meldung"], "Auswahl", i, kamera())
 
 
 def pruefen(gut, *was):
@@ -76,38 +98,54 @@ def runde():
         soll.append(A.werten(x, y)["name"])
         schicken(darts, 1)
         if len(darts) == 2:                    # auch mitten in der Aufnahme: die Hand ist kein dritter Dart
-            zeigen(darts, darts[0])
-            pruefen(felder() == soll, "Hand mitten in der Aufnahme", felder(), soll)
+            waehlen(darts, 0)
+            schicken(darts, 1.5, S.flight(cam, darts[0]))          # weiter auf demselben Dart: nichts passiert
+            gehen(darts, S.flight(cam, darts[0]))
+            pruefen(felder() == soll, "Nur ausgewaehlt", felder(), soll)
+            schicken(darts, 12)
+            pruefen(not kamera()["meldung"] and auge.wahl is None, "Auswahl verfaellt nicht", kamera())
     pruefen(felder() == soll, "Wuerfe", felder(), soll)
 
-    for i in range(3):                         # so, als haette die Kamera beim Wurf danebengelegen
-        falsch = A.werten(*A.polar(200, 60))
-        auge.darts[i]["wurf"] = A.spiel.leg["aufnahmen"][-1]["darts"][i] = falsch
-        m = zeigen(darts, darts[i])
-        pruefen(m["pruefen"] == [i] and "nochmal" in m["meldung"], "Meldung beim Zeigen", i, m)
-        m = A.plaetze[0].kamera()["meldung"]
-        pruefen(felder() == soll and m == f"Dart {i + 1} korrigiert: {soll[i]} statt {falsch['name']}.", felder(), m)
-        print(m)
-    zeigen(darts, darts[1])
-    pruefen("Dart 2 stimmt" in A.plaetze[0].kamera()["meldung"], A.plaetze[0].kamera())
-    pruefen(felder() == soll, felder())
+    for i, winkel, r, name, absetzen in ((0, 18, 135, "1", False), (1, 90, 103, "T6", True), (2, 216, 60, "7", False),
+                                         (1, 180, 166, "D3", False), (2, 306, 135, "9", True), (0, 0, 0, "Bull", False)):
+        waehlen(darts, i)
+        ziel, alt = punkt(winkel, r), felder()[i]
+        if absetzen:                           # Hand zwischendurch ganz weg
+            gehen(darts, S.flight(cam, darts[i]))
+            kommen(darts, ziel)
+        schicken(darts, 0.9, ziel)
+        pruefen(kamera()["feld"] == name and felder() == soll, "Vorschau", name, kamera(), felder())
+        schicken(darts, 1.2, ziel)
+        soll[i] = name
+        if "Hand wegnehmen" in kamera()["meldung"]:                # die Hand verdeckt den Dart
+            gehen(darts, ziel)
+        pruefen(felder() == soll and kamera()["meldung"] == f"Dart {i + 1} korrigiert: {name} statt {alt}.", felder(), soll, kamera())
+        print(kamera()["meldung"])
+        gehen(darts, ziel)
+        pruefen(felder() == soll, "Nach dem Wegnehmen", felder(), soll)
 
-    A.spiel.korrektur(0, A.werten(0, 0))       # von Hand gesetzt: Das Wort des Spielers gilt
-    m = zeigen(darts, darts[0])
-    pruefen(felder() == ["Bull", *soll[1:]] and "von Hand" in m["meldung"], felder(), m)
+    asyncio.run(A.api_aktion(Tippen(typ="korrektur", i=0, x=0, y=-135)))     # angetippt und danach mit dem Finger
+    soll[0] = "20"
+    pruefen(felder() == soll, "Antippen", felder())
+    waehlen(darts, 0)
+    schicken(darts, 2.2, punkt(270, 135))
+    soll[0] = "11"
+    pruefen(felder() == soll, "Nach dem Antippen", felder(), soll)
+    gehen(darts, punkt(270, 135))
 
-    vorher = felder()
     for k in range(3):                         # Ziehen, dabei jeden Dart erst eine Weile festhalten
         d = darts[0]
-        schicken(darts, 0.2, S.flight(cam, d) + 250)
-        schicken(darts, 1.2, S.flight(cam, d))
+        kommen(darts, S.flight(cam, d))
+        schicken(darts, 1.8, S.flight(cam, d))
         darts.pop(0)
-        schicken(darts, 0.2, S.flight(cam, d) + 250)
-        schicken(darts, 1 if k < 2 else 2)
-        pruefen(A.spiel.leg["aufnahmen"][0]["darts"] and [d["name"] for d in A.spiel.leg["aufnahmen"][0]["darts"]] == vorher,
-                "Beim Ziehen geaendert", A.spiel.leg["aufnahmen"])
-    pruefen(A.spiel.leg["aufnahmen"][0]["zu"] and len(A.spiel.leg["aufnahmen"]) == 1, "Ziehen nicht erkannt")
-    print("Zeigen prueft den richtigen Dart, Ziehen aendert nichts")
+        for r in (0, 60):                      # die Hand bleibt noch vor der Scheibe
+            schicken(darts, 1.8, punkt(200, r))
+        gehen(darts, S.flight(cam, d))
+        schicken(darts, 0 if k < 2 else 1)
+        erste = A.spiel.leg["aufnahmen"][0]
+        pruefen([d["name"] for d in erste["darts"]] == soll, "Beim Ziehen geaendert", erste["darts"], soll)
+    pruefen(erste["zu"] and len(A.spiel.leg["aufnahmen"]) == 1, "Ziehen nicht erkannt")
+    print("Der Finger korrigiert den richtigen Dart, Ziehen aendert nichts")
 
 
 if __name__ == "__main__":

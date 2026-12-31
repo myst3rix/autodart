@@ -30,13 +30,16 @@ zeigt dann zu dir und du siehst Rest und Darts groß am Handy. „Ausrichten“ 
 Sekunden richtet sich die Kamera von selbst aus, sobald die Scheibe frei zu sehen ist. Frontkameras sind oft unschärfer
 als die Rückkamera. Stell das Handy dafür näher an die Scheibe.
 
-## Dart nochmal prüfen lassen
+## Mit dem Finger korrigieren
 
-Stimmt ein Dart nicht? Bevor du die Darts ziehst, zeig etwa eine Sekunde lang auf ihn oder halte ihn hinten fest. Die
-Anzeige hebt ihn hervor. Nimm dann die Hand weg und lass ihn stecken: Die Kamera misst genau diesen Dart noch einmal und
-sagt „Dart 2 stimmt“ oder „Dart 2 korrigiert“. Stecken zwei Darts dicht beisammen, prüft sie beide. Felder, die du von
-Hand geändert hast, bleiben. Liegt die Kamera danach immer noch falsch, tippe den Dart in der Anzeige an und wähle das
-richtige Feld.
+Hat die Kamera ein falsches Feld erkannt? Bevor du die Darts ziehst:
+
+1. Zeig etwa eine Sekunde lang auf den Dart oder halte ihn hinten fest, bis die Anzeige ihn hervorhebt.
+2. Zeig dann auf das richtige Feld, am besten mit der Fingerspitze an der Scheibe. Das Feld leuchtet in der Anzeige auf.
+   Bleib gut eine Sekunde darauf, dann ist der Dart korrigiert.
+
+Knapp außerhalb der Scheibe zählt als Fehlwurf. Zeigst du auf kein Feld, verfällt die Auswahl nach zwölf Sekunden.
+Antippen in der Anzeige geht weiterhin.
 
 ## Average
 
@@ -106,7 +109,7 @@ Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
 Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 Pixel je Wurf.
 
-`py tests/zeigen.py 35 0` zeigt mit einer künstlichen Hand auf steckende Darts und lässt sie nochmal prüfen.
+`py tests/zeigen.py 35 0` korrigiert steckende Darts mit einer künstlichen Hand.
 
 `py tests/online.py` spielt eine Online-Runde mit zwei künstlichen Kameras, ohne echten Tunnel.
 
