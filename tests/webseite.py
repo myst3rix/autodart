@@ -90,6 +90,23 @@ with sync_playwright() as p:
             if felder(self.s) != soll:
                 sys.exit("Falsch erkannt")
 
+        def zeigen(self, i):                           # auf einen Dart zeigen, dann die Hand wegnehmen
+            def text():
+                return self.s.locator("#hinweis").inner_text()
+            ende = time.time() + 30
+            while "nochmal geprüft" not in text():
+                if time.time() > ende:
+                    sys.exit("Zeigen nicht erkannt: " + text())
+                bild = S.hand(S.szene(cam, self.darts, rng), S.flight(cam, self.darts[i]) + rng.normal(0, 1.5, 2))
+                self.k.evaluate("s=>kamerabild(s)", base64.b64encode(bild).decode())
+            if (n := self.s.locator("#aufnahme .wahl").count()) not in (1, 2):   # 2: dicht beisammen
+                sys.exit(f"{n} Darts hervorgehoben: {text()}")
+            if ordner := os.environ.get("BILDER"):
+                self.s.screenshot(path=f"{ordner}/zeigen.png")
+            self.zeige()
+            warten(f"Dart {i + 1} geprueft", lambda: f"Dart {i + 1} stimmt" in text())
+            print(text())
+
         def ziehen(self, dran):
             self.darts.clear()
             self.zeige()
@@ -131,6 +148,7 @@ with sync_playwright() as p:
         warten("Freund sieht die Darts", lambda: felder(gast) == felder(s))
         flo.ziehen("Max")
         max_.werfen()
+        max_.zeigen(1)
         warten("Gastgeber sieht die Darts", lambda: felder(gast) == felder(s))
         if ordner := os.environ.get("BILDER"):
             s.screenshot(path=f"{ordner}/online-gastgeber.png")
@@ -163,6 +181,7 @@ with sync_playwright() as p:
     else:
         scheibe = kamera_hier(s)
     scheibe.werfen()
+    scheibe.zeigen(1)
     if ordner := os.environ.get("BILDER"):
         s.wait_for_timeout(1500)
         s.screenshot(path=f"{ordner}/anzeige{'-handy' if HANDY else ''}.png")

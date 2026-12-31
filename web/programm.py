@@ -84,6 +84,13 @@ class FernAuge:
         self.letzte = int(e["nr"])
         if e["art"] == "gezogen":
             return ("gezogen",)
+        if e["art"] in ("zeigt", "geprueft"):          # [[x, y]] oder [[x, y bisher, x, y neu]]
+            z = [[float(k) for k in p] for p in e["darts"][:3]]
+            if any(not abs(k) < 1000 for p in z for k in p):
+                return None
+            if e["art"] == "zeigt":
+                return ("zeigt", [A.werten(x, y) for x, y in z])
+            return ("geprueft", [(A.werten(a, b), A.werten(c, d)) for a, b, c, d in z])
         x, y = float(e["x"]), float(e["y"])
         return ("wurf", A.werten(x, y)) if abs(x) < 1000 and abs(y) < 1000 else None
 
@@ -165,7 +172,13 @@ class Eigenes:
         platz.bild_da(jpg)
         erg = platz.auge.bild(jpg)
         platz.auge.probe = None
-        e = {"art": erg[0], **({"x": erg[1]["x"], "y": erg[1]["y"]} if erg[0] == "wurf" else {})} if erg else None
+        e = erg and {"art": erg[0]}
+        if e and e["art"] == "wurf":
+            e.update(x=erg[1]["x"], y=erg[1]["y"])
+        elif e and e["art"] == "zeigt":
+            e["darts"] = [[d["x"], d["y"]] for d in erg[1]]
+        elif e and e["art"] == "geprueft":
+            e["darts"] = [[a["x"], a["y"], n["x"], n["y"]] for a, n in erg[1]]
         return json_antwort({"status": platz.auge.status, "text": platz.auge.text, "ereignis": e})
 
     async def ziehen(self, req):
