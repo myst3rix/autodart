@@ -132,7 +132,14 @@ with sync_playwright() as p:
     kontext = neuer_browser()
     t = time.time()
     s = seite(kontext, adresse)
-    s.wait_for_selector("#modi", timeout=90000)
+    stufen = set()
+
+    def geladen():
+        stufen.add(s.evaluate("document.querySelector('#laden.balken b')?.textContent"))
+        return s.locator("#modi").is_visible()
+    warten("Startseite", geladen, 90)
+    if len(stufen) < 4:
+        sys.exit(f"Der Ladescreen zeigt keinen Fortschritt: {stufen}")
     print(f"Startseite nach {time.time() - t:.0f} s")
     rest, korrigiert = str(501 - 60 - 5 - 22), str(501 - 60 - 5 - 6)
 

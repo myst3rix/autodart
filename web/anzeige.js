@@ -4,8 +4,21 @@ window.EasyDarts=(()=>{
  const GAST=/\/gast(\.html)?$/.test(location.pathname),gastgeber=GAST?Leitung(location.hash.slice(1)):null;
  const offen=new Map(),echt=window.fetch.bind(window),$=i=>document.getElementById(i),text=b=>new TextDecoder().decode(b),bytes=j=>new TextEncoder().encode(JSON.stringify(j));
  let nr=0,arbeiter=null,letzter=null,strom=null,link='';
- const box=document.createElement('div');box.id='laden';box.setAttribute('role','status');
- const sage=t=>{box.textContent=t;if(!box.isConnected)document.body.append(box)};
+ /* Ladescreen: Die Scheibe fuellt sich Feld fuer Feld mit dem Fortschritt. Ohne Fortschritt laeuft ein Licht herum */
+ const box=document.createElement('div');box.id='laden';
+ const ecke=(g,r)=>{const w=g*Math.PI/180;return`${(r*Math.sin(w)).toFixed(1)} ${(-r*Math.cos(w)).toFixed(1)}`};
+ const feld=(i,a,b,f)=>`<path d="M${ecke(i*18-9,a)}A${a} ${a} 0 0 1 ${ecke(i*18+9,a)}L${ecke(i*18+9,b)}A${b} ${b} 0 0 0 ${ecke(i*18-9,b)}Z" fill="${f}"/>`;
+ box.innerHTML='<p class="marke" aria-hidden="true">easy<i>darts</i></p><svg viewBox="-175 -175 350 350" aria-hidden="true">'
+  +Array.from({length:20},(_,i)=>{const d=i%2==0,f=d?'#cf3a32':'#23834f',g=d?'#2a2e40':'#ecdfc0';return`<g style="--i:${i}">${feld(i,18,98,g)+feld(i,99,107,f)+feld(i,108,161,g)+feld(i,162,170,f)}</g>`}).join('')
+  +'<circle r="16" fill="#23834f"/><circle r="6.5" fill="#cf3a32"/></svg><b class="zahl" aria-hidden="true"></b><p role="status"></p>';
+ const zeigeBox=art=>{box.className=art;if(!box.isConnected)document.body.append(box)};
+ const sage=(t,art='meldung')=>{zeigeBox(art);const p=box.querySelector('[role=status]');if(p.textContent!=t)p.textContent=t};
+ let geladen=0,zeiger=0;
+ function fortschritt(){const f=box.querySelectorAll('g');f.forEach((g,i)=>g.classList.toggle('an',i<Math.round(zeiger*20)));box.querySelector('b').textContent=Math.floor(zeiger*100)+' %'}
+ /* Das Laden zaehlt bis 85 %. Wie lange das Starten danach dauert, weiss niemand genau: der Rest wird immer langsamer */
+ function ladescreen(){sage('Wird geladen','balken');fortschritt();const uhr=setInterval(()=>{if(box.className!='balken'){clearInterval(uhr);return}
+  if(geladen<1)zeiger=Math.max(zeiger,geladen*.85);else{zeiger=Math.max(zeiger,.85)+(.99-Math.max(zeiger,.85))*.04;sage('Gleich geht’s los','balken')}fortschritt()},100)}
+ function fertigGeladen(){if(!box.isConnected||box.className=='weg')return;if(box.className=='balken'){zeiger=1;fortschritt()}box.className='weg';setTimeout(()=>{if(box.className=='weg')box.remove()},450)}
  const anfrage=(weg,koerper,vomFreund)=>new Promise((ok,nein)=>{if(!arbeiter)return nein(new Error('nicht gestartet'));offen.set(++nr,ok);arbeiter.postMessage({nr,weg,koerper,vomFreund})});
  const antwort=r=>new Response(r.bytes,{status:r.status,headers:{'Content-Type':r.typ||'application/json'}});
 
@@ -14,7 +27,7 @@ window.EasyDarts=(()=>{
  /* Die eigene Kamera kennt nur dieser Browser, die Meldungen zum Korrigieren mit dem Finger kommen vom Gastgeber */
  const mitMeldung=(k,g)=>({...k,meldung:g.meldung,pruefen:g.pruefen,feld:g.feld});
  async function vomGastgeber(a,b){const r=await gastgeber(a,b);if(!a.startsWith('stand')||r.status!=200)return antwort(r);
-  const s=JSON.parse(text(r.bytes));if(lokal)s.kamera=mitMeldung(lokal.kamera,s.kamera);if(!ersterStand){ersterStand=true;box.remove()}return antwort({status:200,bytes:bytes(s)})}
+  const s=JSON.parse(text(r.bytes));if(lokal)s.kamera=mitMeldung(lokal.kamera,s.kamera);if(!ersterStand){ersterStand=true;fertigGeladen()}return antwort({status:200,bytes:bytes(s)})}
  window.fetch=async(a,o={})=>{if(typeof a!='string'||!/^(api\/|stand\?)/.test(a))return echt(a,o);
   const b=await alsBytes(o.body);return GAST?vomGastgeber(a,b):antwort(await anfrage(a,b))};
  const ereignisse=[];let befehl=0,zuletzt=0;
@@ -28,7 +41,7 @@ window.EasyDarts=(()=>{
  const kamera=(weg,b)=>GAST&&weg=='api/bild'?bildVomFreund(b):anfrage(weg,b);
 
  function liefern(){if(!letzter)return;const s=JSON.parse(letzter);if(GAST){lokal=s;if(typeof S!='undefined'&&S){S.kamera=mitMeldung(s.kamera,S.kamera);kameraZeigen()}return}
-  einladen(s.online);if(!strom||!strom.onmessage)return;s.kamera.adresse=link;box.remove();strom.onmessage({data:JSON.stringify(s)})}
+  einladen(s.online);if(!strom||!strom.onmessage)return;s.kamera.adresse=link;fertigGeladen();strom.onmessage({data:JSON.stringify(s)})}
  window.EventSource=class{constructor(){strom=this;setTimeout(liefern)}};
  async function bild(img,weg,koerper){if(img.laedt)return;img.laedt=true;
   try{const r=await anfrage(weg,koerper);if(r.status==200){const alt=img.src;img.src=URL.createObjectURL(new Blob([r.bytes],{type:r.typ}));if(alt.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(alt),1000)}}
@@ -40,11 +53,11 @@ window.EasyDarts=(()=>{
  function einladen(o){if(o.code==rundeCode)return;if(runde)runde.schliessen();runde=null;rundeCode=o.code;if(!o.code)return;
   runde=Gegenstelle(o.code,(weg,b)=>anfrage(weg,b,true),()=>anfrage('online/bereit',new TextEncoder().encode(new URL('gast.html'+location.search+'#'+o.code,location.href).href)),()=>{})}
 
- function starten(){sage(GAST?'Verbinde mit deinem Freund ...':'EasyDarts wird geladen. Beim ersten Mal sind das etwa 25 MB, danach geht es schneller.');
+ function starten(){if(GAST)sage('Verbinde mit deinem Freund','kreist');else ladescreen();
   if(GAST)setTimeout(()=>{if(!ersterStand)sage('Noch keine Verbindung zu deinem Freund. Ist EasyDarts bei ihm offen und der Link noch aktuell? Es wird weiter versucht.')},20000);
   arbeiter=new Worker('arbeiter.js',{type:'module',name:GAST?'gast':'anzeige'});
   arbeiter.onerror=()=>sage('EasyDarts ließ sich nicht starten. Bitte einen aktuellen Browser verwenden (Chrome, Edge, Firefox oder Safari).');
-  arbeiter.onmessage=({data:d})=>{if(d.stand){letzter=d.stand;liefern()}else if(d.fehler)sage('EasyDarts ließ sich nicht starten. Bitte die Seite neu laden. ('+d.fehler.slice(-200)+')');
+  arbeiter.onmessage=({data:d})=>{if(d.geladen!=null)geladen=d.geladen;else if(d.stand){letzter=d.stand;liefern()}else if(d.fehler)sage('EasyDarts ließ sich nicht starten. Bitte die Seite neu laden. ('+d.fehler.slice(-200)+')');
    else{const f=offen.get(d.nr);offen.delete(d.nr);f&&f(d)}};
   koppeln()}
  /* Handy als Kamera: Der Schluessel im QR-Code bleibt gleich, damit das Handy nach dem Neuladen wieder findet */
