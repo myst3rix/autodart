@@ -90,22 +90,27 @@ with sync_playwright() as p:
             if felder(self.s) != soll:
                 sys.exit("Falsch erkannt")
 
-        def zeigen(self, i):                           # auf einen Dart zeigen, dann die Hand wegnehmen
+        def korrigieren(self, i, winkel, r, name):     # mit dem Finger: erst auf den Dart, dann auf das Feld
             def text():
                 return self.s.locator("#hinweis").inner_text()
-            ende = time.time() + 30
-            while "nochmal geprüft" not in text():
-                if time.time() > ende:
-                    sys.exit("Zeigen nicht erkannt: " + text())
-                bild = S.hand(S.szene(cam, self.darts, rng), S.flight(cam, self.darts[i]) + rng.normal(0, 1.5, 2))
-                self.k.evaluate("s=>kamerabild(s)", base64.b64encode(bild).decode())
-            if (n := self.s.locator("#aufnahme .wahl").count()) not in (1, 2):   # 2: dicht beisammen
-                sys.exit(f"{n} Darts hervorgehoben: {text()}")
+
+            def zeigen(ziel, bis):
+                ende = time.time() + 30
+                while bis not in text():
+                    if time.time() > ende:
+                        sys.exit(f"Zeigen nicht erkannt, erwartet {bis}: {text()}")
+                    bild = S.hand(S.szene(cam, self.darts, rng), ziel + rng.normal(0, 1.5, 2))
+                    self.k.evaluate("s=>kamerabild(s)", base64.b64encode(bild).decode())
+            zeigen(S.flight(cam, self.darts[i]), f"Dart {i + 1} (")
+            if self.s.locator("#aufnahme .wahl").count() != 1:
+                sys.exit(f"Dart nicht hervorgehoben: {text()}")
+            zeigen(S.proj(cam, (*A.polar(winkel, r), 0))[0], f"Dart {i + 1}: {name}?")
             if ordner := os.environ.get("BILDER"):
-                self.s.screenshot(path=f"{ordner}/zeigen.png")
-            self.zeige()
-            warten(f"Dart {i + 1} geprueft", lambda: f"Dart {i + 1} stimmt" in text())
+                self.s.screenshot(path=f"{ordner}/finger.png")
+            zeigen(S.proj(cam, (*A.polar(winkel, r), 0))[0], f"Dart {i + 1} korrigiert: {name} statt")
             print(text())
+            self.zeige()
+            warten("Korrektur", lambda: felder(self.s)[i] == name)
 
         def ziehen(self, dran):
             self.darts.clear()
@@ -129,7 +134,7 @@ with sync_playwright() as p:
     s = seite(kontext, adresse)
     s.wait_for_selector("#modi", timeout=90000)
     print(f"Startseite nach {time.time() - t:.0f} s")
-    rest = str(501 - 60 - 5 - 22)
+    rest, korrigiert = str(501 - 60 - 5 - 22), str(501 - 60 - 5 - 6)
 
     if ONLINE:
         s.click("#monline")
@@ -148,7 +153,7 @@ with sync_playwright() as p:
         warten("Freund sieht die Darts", lambda: felder(gast) == felder(s))
         flo.ziehen("Max")
         max_.werfen()
-        max_.zeigen(1)
+        max_.korrigieren(2, 90, 135, "6")
         warten("Gastgeber sieht die Darts", lambda: felder(gast) == felder(s))
         if ordner := os.environ.get("BILDER"):
             s.screenshot(path=f"{ordner}/online-gastgeber.png")
@@ -157,7 +162,8 @@ with sync_playwright() as p:
         s.wait_for_timeout(1500)
         s.reload()                                     # die Runde geht nach dem Neuladen weiter
         s.wait_for_selector("#aufnahme", timeout=90000)
-        warten("Runde nach dem Neuladen", lambda: s.locator("#spieler").inner_text().count(rest) == 2
+        warten("Runde nach dem Neuladen", lambda: s.locator("#spieler").inner_text().count(rest) == 1
+               and korrigiert in s.locator("#spieler").inner_text()
                and "online" in s.locator("#spieler").inner_text())
         s.click("#null")
         s.click("#weiter")
@@ -181,7 +187,7 @@ with sync_playwright() as p:
     else:
         scheibe = kamera_hier(s)
     scheibe.werfen()
-    scheibe.zeigen(1)
+    scheibe.korrigieren(2, 90, 135, "6")
     if ordner := os.environ.get("BILDER"):
         s.wait_for_timeout(1500)
         s.screenshot(path=f"{ordner}/anzeige{'-handy' if HANDY else ''}.png")
@@ -190,7 +196,7 @@ with sync_playwright() as p:
 
     s.reload()                                         # Spielstand bleibt im Browser gespeichert
     s.wait_for_selector("#aufnahme", timeout=90000)
-    warten("Spielstand nach dem Neuladen", lambda: rest in s.locator("#spieler").inner_text())
+    warten("Spielstand nach dem Neuladen", lambda: korrigiert in s.locator("#spieler").inner_text())
     if HANDY:                                          # das Handy findet die Anzeige von selbst wieder
         warten("Handy wieder verbunden", lambda: s.locator("#cam").is_visible())
     fertig()
