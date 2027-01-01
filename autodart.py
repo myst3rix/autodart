@@ -2582,6 +2582,8 @@ body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;
 <div class="k"><button class="haupt" id="an">Kamera starten</button><button id="wechsel">Mit Frontkamera starten</button><button class="haupt" id="passt" hidden>Raster passt</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
 <button id="dreh" hidden>Zahlen weiterdrehen</button><button id="hand" hidden>Von Hand setzen</button><button id="kal" hidden>Neu ausrichten</button><button id="leer" hidden>Scheibe ist leer</button></div>
 <script>
+/* Alter QR-Code: weiter zur Startseite, die nach dem Ausrichten das Menue zeigt */
+if(parent===window&&location.pathname.endsWith('/kamera'))location.replace('./#kamera');
 const $=i=>document.getElementById(i),v=$('v'),c=$('c'),g=c.getContext('2d'),NAMEN=['20 und 5','6 und 13','3 und 17','11 und 8'],
 ORT=['oben','rechts','unten','links'];
 /* Am PC gibt es keine Front- und Rueckkamera, dafuer oft mehrere Webcams */
