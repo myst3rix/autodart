@@ -89,13 +89,21 @@ def bauen(ziel):
         for f in sorted(ordner.rglob("*.py")):
             z.write(f, Path("qrcode") / f.relative_to(ordner))
 
+    try:
+        version = subprocess.run(["git", "-C", str(WEB), "rev-parse", "--short", "HEAD"],
+                                 capture_output=True, text=True).stdout.strip()
+    except OSError:
+        version = ""
+    version = version or "lokal"
+
     def skripte(seite):
-        return ("<script>\n", '<script src="peerjs.min.js"></script><script src="verbindung.js"></script>'
-                              f'<script src="{seite}.js"></script>\n<script>\n')
+        return ("<script>\n", '<script src="peerjs.min.js"></script>'
+                              f'<script src="verbindung.js?v={version}"></script><script src="{seite}.js?v={version}"></script>\n<script>\n')
+    neueste = f"<script>const WEBVERSION='{version}';{(WEB / 'neueste.js').read_text('utf-8')}</script>"
     live = ersetzen(
-        A.LIVE, skripte("anzeige"), ("</head>", '<link rel="stylesheet" href="stil.css"></head>'),
+        A.LIVE, skripte("anzeige"), ("</head>", f'<link rel="stylesheet" href="stil.css?v={version}">{neueste}</head>'),
         ('<img src="qr.svg" ', '<img id="kqr" '), ("Mit dem Handy scannen (gleiches WLAN).", "Das Handy wird vorbereitet ..."),
-        ("f.src='kamera'", "f.src='kamera.html'"),
+        ("f.src='kamera'", f"f.src='kamera.html?v={version}'"),
         ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')"),
         ("$('oqr').src='qr.svg?online&'+Date.now()", "EasyDarts.qr($('oqr'),o.link)"))
     (ziel / "index.html").write_text(live, "utf-8")
@@ -110,12 +118,7 @@ def bauen(ziel):
     groessen = {f.name: f.stat().st_size for f in (ziel / "pyodide").iterdir()
                 if f.suffix != ".mjs"}         # fuer den Ladescreen; Skripte laedt der Browser selbst
     (ziel / "groessen.json").write_text(json.dumps(groessen), "utf-8")
-    try:
-        version = subprocess.run(["git", "-C", str(WEB), "rev-parse", "--short", "HEAD"],
-                                 capture_output=True, text=True).stdout.strip()
-    except OSError:
-        version = ""
-    (ziel / "version.txt").write_text(version or "lokal", "utf-8")
+    (ziel / "version.txt").write_text(version, "utf-8")
     mb = sum(f.stat().st_size for f in ziel.rglob("*") if f.is_file()) / 1e6
     print(f"Fertig: {ziel} ({mb:.0f} MB)")
 

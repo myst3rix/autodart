@@ -27,7 +27,10 @@ function fernbedienung(){const{sage,fertigGeladen}=ladeseite();let id=location.h
  const leitung=Leitung(id),echt=window.fetch.bind(window);let da=false;
  const antwort=(b,status=200,typ='application/json')=>new Response(b,{status,headers:{'Content-Type':typ}});
  async function stand(nr){const r=await leitung('eigenes/stand?nr='+nr);if(r.status!=200)throw new Error('kein Stand');
-  if(!da){da=true;fertigGeladen()}return JSON.parse(new TextDecoder().decode(r.bytes))}
+  /* Ein alter QR-Code verraet nicht, ob die Anzeige dem Gastgeber oder dem Freund gehoert, ihr Stand schon */
+  const j=JSON.parse(new TextDecoder().decode(r.bytes)),seite=j.stand.online?'fern':'ferngast';
+  if(!location.pathname.replace('.html','').endsWith('/'+seite)){location.replace(seite+'.html'+location.search+'#'+id);return new Promise(()=>{})}
+  if(!da){da=true;fertigGeladen()}return j}
  window.fetch=async(a,o={})=>{if(typeof a!='string'||!/^(api\/|stand\?)/.test(a))return echt(a,o);
   if(a.startsWith('stand?')){const j=await stand(a.split('=')[1]);return antwort(JSON.stringify({...j.stand,nr:j.nr}))}
   const r=await leitung(a,await alsBytes(o.body));return antwort(r.bytes,r.status,r.typ||undefined)};
@@ -80,7 +83,7 @@ window.EasyDarts=(()=>{
 
  function starten(){if(GAST)sage('Verbinde mit deinem Freund','kreist');else ladescreen();
   if(GAST)setTimeout(()=>{if(!ersterStand)sage('Noch keine Verbindung zu deinem Freund. Ist EasyDarts bei ihm offen und der Link noch aktuell? Es wird weiter versucht.')},20000);
-  arbeiter=new Worker('arbeiter.js',{type:'module',name:GAST?'gast':'anzeige'});
+  arbeiter=new Worker('arbeiter.js?v='+WEBVERSION,{type:'module',name:GAST?'gast':'anzeige'});
   arbeiter.onerror=()=>sage('EasyDarts ließ sich nicht starten. Bitte einen aktuellen Browser verwenden (Chrome, Edge, Firefox oder Safari).');
   arbeiter.onmessage=({data:d})=>{if(d.geladen!=null)laden(d.geladen);else if(d.stand){letzter=d.stand;liefern()}else if(d.fehler)sage('EasyDarts ließ sich nicht starten. Bitte die Seite neu laden. ('+d.fehler.slice(-200)+')');
    else{const f=offen.get(d.nr);offen.delete(d.nr);f&&f(d)}};

@@ -103,6 +103,8 @@ Der Online Modus geht dort auch: „Online Modus“ wählen und QR-Code oder Lin
 verbinden sich direkt, ohne Tunnel und Wartezeit. Jeder wertet seine eigene Kamera aus, übertragen werden nur die Würfe.
 Der Spielstand liegt bei dem, der eingeladen hat. Lädt er die Seite neu, geht die Runde weiter.
 
+Liegt noch eine alte Fassung im Zwischenspeicher des Browsers, lädt sich die Seite beim Öffnen von selbst neu.
+
 Die Seite entsteht bei jeder Änderung an `main` neu (`.github/workflows/webseite.yml`). Selbst bauen und testen:
 `py web/bauen.py`, dann `py tests/webseite.py` (mit `handy` oder `online` am Ende auch die
 Verbindung zwischen zwei Geräten, siehe Kopf der Datei).

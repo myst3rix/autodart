@@ -8,6 +8,7 @@ import functools
 import http.server
 import os
 import random
+import re
 import sys
 import threading
 import time
@@ -111,7 +112,7 @@ with sync_playwright() as p:
         warten("QR-Code", lambda: (s.get_attribute("#kqr", "src") or "").startswith("blob:"))
         k = b.new_context(**p.devices["Pixel 7"])
         k.add_init_script(KAMERA)
-        h = seite(k, adresse_handy(s))
+        h = seite(k, re.sub(r"fern(gast)?\.html", "kamera.html", adresse_handy(s)) if ONLINE else adresse_handy(s))
         r = Scheibe(s, h.wait_for_selector("#hier iframe", timeout=30000).content_frame())
         h.wait_for_selector("#hier.still", state="attached")
         return h, r
@@ -133,6 +134,16 @@ with sync_playwright() as p:
     if len(stufen) < 4:
         sys.exit(f"Der Ladescreen zeigt keinen Fortschritt: {stufen}")
     print(f"Startseite nach {time.time() - t:.0f} s")
+    if not HANDY and not ONLINE:                       # alte Seite aus dem Zwischenspeicher: laedt sich genau einmal neu
+        alt, geladen = kontext.new_page(), []
+        alt.route("**/version.txt*", lambda r: r.fulfill(body="neu"))
+        alt.on("request", lambda r: geladen.append(r.url) if r.is_navigation_request() else None)
+        alt.goto(adresse + "#offline")
+        warten("Neue Fassung laden", lambda: alt.wait_for_timeout(300) or len(geladen) == 2)
+        alt.wait_for_timeout(1500)
+        if len(geladen) != 2 or "v=neu" not in geladen[1] or not alt.url.endswith("/#offline"):
+            sys.exit(f"Neuladen klappt nicht: {geladen} {alt.url}")
+        alt.close()
     rest = str(501 - 60 - 5 - 22)
 
     if ONLINE:

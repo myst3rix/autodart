@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Nur der neueste Stand zaehlt. Sonst ueberholen sich zwei Laeufe, und der aeltere ueberschreibt die Website
+concurrency:
+  group: webseite-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   bauen:
     name: Webversion bauen und durchspielen
