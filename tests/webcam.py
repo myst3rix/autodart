@@ -85,9 +85,9 @@ async def spielen(netz, video, neustart):
         except (aiohttp.ClientError, IndexError):
             await asyncio.sleep(.5)
     fenster = "document.querySelector('#hier iframe').contentWindow"
-    kamera = lambda x: f"(document.querySelector('#hier iframe')?{fenster}.eval({json.dumps(x)}):null)"
+    kamera = lambda x: f"(document.querySelector('#hier iframe')&&{fenster}.eval('typeof modus')!='undefined'?{fenster}.eval({json.dumps(x)}):null)"
     still, gross = "document.querySelector('#hier.still')", "document.querySelector('#hier:not(.still)')"
-    laeuft = f"{still}&&{kamera('modus')}=='lauf'&&S.kamera.an&&S.kamera.status=='bereit'"
+    laeuft = f"{still}&&{kamera('modus')}=='lauf'&&S.kamera.an&&S.kamera.status=='bereit'&&!S.kamera.text.includes('eingelesen')"
     felder = "[...document.querySelectorAll('#aufnahme button')].map(e=>e.innerText.split('\\n')[0])"
 
     async def werfen(wurf):

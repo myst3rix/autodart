@@ -16,6 +16,10 @@ Scheibe das Bild füllt. Sie wird automatisch erkannt: Liegt das Raster auf den 
 Zahlen, „Raster passt“ drücken. Verrutscht die Kamera später bei leerer Scheibe, richtet sich das
 Programm selbst neu aus.
 
+Nach dem Ausrichten zeigt das Handy das Menü von EasyDarts, die Erkennung läuft dort unsichtbar weiter. Du kannst am Handy
+also Spielmodus und Spieler wählen und Darts korrigieren, der große Bildschirm zieht mit. Lass EasyDarts am Handy offen und
+das Display an. Die Kamera stellst du unter „Kamera einstellen“ nach.
+
 ### Webcam am Laptop oder PC
 
 Statt des Handys geht auch eine Webcam am selben Gerät. Auf der Startseite „Webcam einrichten“ anklicken, Webcam starten

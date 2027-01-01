@@ -1658,7 +1658,7 @@ def ort_dran():
 def stand(ort=HIER):
     s = {"version": VERSION, "kamera": plaetze[ort].kamera(), "gegner_kamera": plaetze[1 - ort].kamera()["an"]}
     if ort == HIER:
-        s["kamera"]["adresse"] = f"https://{LAN_IP}:{HTTPS_PORT}/kamera"
+        s["kamera"]["adresse"] = f"https://{LAN_IP}:{HTTPS_PORT}/#kamera"
         s["online"] = online.stand()
     else:
         s["freund"] = online.freund
@@ -1983,9 +1983,9 @@ async def bild_jpg(req):
 
 
 async def qr_svg(req):
-    ziel = f"https://{LAN_IP}:{HTTPS_PORT}/kamera"
+    ziel = f"https://{LAN_IP}:{HTTPS_PORT}/#kamera"
     if req.app[ORT] == FREUND:
-        ziel = online.link + "kamera"
+        ziel = online.link + "#kamera"
     elif "online" in req.query:
         if not online.link:
             return web.Response(status=404)
@@ -2419,6 +2419,9 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
+/* Handy, das den QR-Code gescannt hat: erst Kamera einrichten, dann ist es Kamera und Fernbedienung zugleich */
+const SCAN=location.hash=='#kamera',FERN=(()=>{try{if(SCAN)sessionStorage.easydartsFern=1;return SCAN||!!sessionStorage.easydartsFern}catch(e){return SCAN}})();
+if(SCAN)history.replaceState(null,'',location.pathname+location.search);
 const PC=matchMedia('(hover:hover) and (pointer:fine)').matches;
 let S=null,wahl=null;
 const RUHIG=matchMedia('(prefers-reduced-motion:reduce)');
@@ -2514,6 +2517,7 @@ function jubeln(t){const c=$('fest'),w=innerWidth,h=innerHeight,f=Math.min(2,dev
   k.fillStyle=k.strokeStyle=reihe?'#262c50':'#171b33';k.lineWidth=8;k.lineCap='round';k.beginPath();k.arc(x,y,11,0,7);k.fill();k.beginPath();k.roundRect(x-16,y+14,32,120,12);k.fill();
   k.beginPath();k.moveTo(x-13,y+20);k.lineTo(x-23+arm*.4,y-4);k.lineTo(x-19+arm,y-30);k.moveTo(x+13,y+20);k.lineTo(x+23+arm*.4,y-4);k.lineTo(x+19+arm,y-30);k.stroke()}}
 let kAn=false,kZeit=0,kLetzte=0,kRuft=0,kPause=RUHIG.matches,ton=null;
+if(FERN)kPause=true;     // schont den Akku, neben der Kamera hat das Handy genug zu tun
 try{if(localStorage.kulissePause)kPause=localStorage.kulissePause=='1'}catch(e){}
 function kulisse(an){kAn=an;$('fest').style.display=$('dekopfeile').style.display=an?'':'none';$('pause').textContent=kPause?'Animation abspielen':'Animation anhalten';$('ton').hidden=kPause;
  cancelAnimationFrame(kRuft);kLetzte=0;if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
@@ -2570,7 +2574,7 @@ function kamOeffnen(art){if(kam)return kamZeigen();
  k.append(el('h2','Kamera einrichten'),zu);f.name=art;f.allow='camera; screen-wake-lock';f.title='Kamera einrichten';f.src='kamera';
  kam.append(k,f);document.body.append(kam);kam.inert=art=='weiter';if(!kam.inert)zu.focus();if(S)kameraZeigen()}
 function kamZeigen(){kam.className='';kam.inert=false;$('hierzu').textContent=kamModus=='lauf'?'Fertig':'Abbrechen';$('hierzu').focus();kameraZeigen()}
-function kamWeg(){if(!kam)return;kam.className='still';kam.inert=true;kameraZeigen()}
+function kamWeg(){if(!kam)return;if(FERN)scrollTo(0,0);kam.className='still';kam.inert=true;kameraZeigen()}
 function kamAus(){if(kam)kam.remove();kam=null;if(frei)frei();frei=null;
  try{const m=kamMerk();if(m)localStorage.easydartsKamera=JSON.stringify({...m,an:false});delete sessionStorage.easydartsKamera}catch(e){}kameraZeigen()}
 /* Meldet die Kameraseite. Ausgerichtet: verschwindet von selbst. Braucht sie Hilfe, kommt sie wieder nach vorn */
@@ -2578,7 +2582,9 @@ function kameraModus(m){const vorher=kamModus;if(!kam||m==vorher)return;kamModus
  if(m=='lauf'){$('hierzu').textContent='Fertig';try{sessionStorage.easydartsKamera=1}catch(e){}const k=kam;
   if(!kam.className)setTimeout(()=>{if(k==kam&&kamModus=='lauf')kamWeg()},1500)}
  else if((m=='suche'||m=='fehler')&&kam.className)kamZeigen();else $('hierzu').textContent='Abbrechen'}
-$('hierkamera').onclick=()=>{kamOeffnen(kamMerk()?'pruefen':'neu');if(!frei&&navigator.locks)navigator.locks.request('easydarts-kamera',{ifAvailable:true},s=>s&&kamHalten())};
+if(FERN){document.querySelector('#koppeln img').hidden=$('scan').hidden=$('warnung').hidden=true;$('hierkamera').textContent='Kamera einrichten'}
+function kamEinrichten(){kamOeffnen(kamMerk()?'pruefen':'neu');if(!frei&&navigator.locks)navigator.locks.request('easydarts-kamera',{ifAvailable:true},s=>s&&kamHalten())}
+$('hierkamera').onclick=kamEinrichten;
 $('keinst').onclick=()=>kamZeigen();$('kaus').onclick=kamAus;
 async function kamFortsetzen(){const will=()=>{const m=kamMerk();return m&&m.an};
  if(!isSecureContext||!navigator.locks||!will())return;
@@ -2593,8 +2599,8 @@ async function wachHalten(an){if(document.hidden||!navigator.wakeLock||an==!!wac
  if(!an){wach.release();wach=null;return}
  wach={release(){}};try{const w=wach=await navigator.wakeLock.request('screen');w.onrelease=()=>{if(wach==w)wach=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(S)wachHalten(S.kamera.an)});
-function kameraZeigen(){const k=S.kamera;wachHalten(k.an);$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';
- $('koppeln').hidden=k.an||!!kam;$('cam').hidden=!k.an;$('kknoepfe').hidden=!kam}
+function kameraZeigen(){if(!S)return;const k=S.kamera;wachHalten(k.an);$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';
+ $('koppeln').hidden=k.an||!!kam;$('cam').hidden=!k.an||FERN&&!!kam;$('kknoepfe').hidden=!kam}
 const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
 /* Zahlen laufen zum neuen Wert, auch wenn die Anzeige zwischendurch neu aufgebaut wird */
 let laeufe={},laeuft=false,partie='',geworfen=[];
@@ -2648,14 +2654,14 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
  $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}
   return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');}
 const neuerStand=n=>{if(S&&S.version!=n.version)return location.reload();
- const erstes=!S,neuesSpiel=S&&S.spiel!=n.spiel;S=n;if(erstes){ansichtZeigen();kamFortsetzen()}else if(neuesSpiel&&!GAST&&!ansicht)location.hash='spiel';zeigen()};
+ const erstes=!S,neuesSpiel=S&&S.spiel!=n.spiel;S=n;if(erstes){ansichtZeigen();if(SCAN)kamEinrichten();else kamFortsetzen()}else if(neuesSpiel&&!GAST&&!ansicht)location.hash='spiel';zeigen()};
 const getrennt=t=>{$('kstat').textContent=t;$('kstat').className=''};
 if(!GAST){const q=new EventSource('events');q.onmessage=e=>neuerStand(JSON.parse(e.data));
  q.onerror=()=>getrennt('Verbindung zum Programm getrennt')}
 /* Der Tunnel kann keinen Dauerstrom (EventSource), deshalb fragt der Freund nach */
 else(async()=>{let nr=-1;for(;;){try{const a=await fetch('stand?nr='+nr,{cache:'no-store'});if(!a.ok)throw 0;const j=await a.json();nr=j.nr;neuerStand(j)}
  catch(e){nr=-1;getrennt('Keine Verbindung. Ist die Runde beendet?');await new Promise(r=>setTimeout(r,3000))}}})();
-setInterval(()=>{if(S&&S.kamera.an&&!document.hidden)$('cam').src='bild.jpg?'+Date.now()},GAST?2000:500);
+setInterval(()=>{if(S&&S.kamera.an&&!document.hidden&&!$('cam').hidden)$('cam').src='bild.jpg?'+Date.now()},GAST?2000:500);
 </script></body></html>"""
 
 KAMERA = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
@@ -2738,7 +2744,7 @@ async function pruefen(){
  if(name=='weiter'){const s=(await(await api('bild',await jpeg(),'image/jpeg')).json()).status;
   if(modus!='pruefen')return;if(s&&!['kalibrieren','aus'].includes(s)){modus='lauf';zeige('leer','kal','wechsel');return}}
  const j=await erkenne();if(modus!='pruefen')return;
- if(!pruefBis)pruefBis=Date.now()+10000;
+ if(!pruefBis)pruefBis=Date.now()+(unsichtbar()?10000:3000);
  const gleich=roh.width==merk.w&&roh.height==merk.h,passt=j.gefunden&&j.ganz&&gleich&&j.punkte.every((q,i)=>Math.hypot(q[0]-merk.punkte[i][0],q[1]-merk.punkte[i][1])<.04);
  if(!passt&&Date.now()<pruefBis)return;
  if(passt||merk.hand&&!j.gefunden&&gleich){modus='fest';zeige();if(await fixieren(passt?j.punkte:merk.punkte,merk.hand))return}
@@ -2893,7 +2899,7 @@ async def haupt():
     except OSError as e:
         sys.exit(f"Port {HTTP_PORT} oder {HTTPS_PORT} ist belegt. Laeuft EasyDarts schon? ({e})")
     print(f"\n  Live-Ansicht:  http://localhost:{HTTP_PORT}   (andere Geraete: http://{LAN_IP}:{HTTP_PORT})"
-          f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n  Version:       {VERSION}\n\n  Beenden mit Strg+C\n")
+          f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/#kamera\n  Version:       {VERSION}\n\n  Beenden mit Strg+C\n")
     if "--kein-browser" not in sys.argv and "--weiter" not in sys.argv:
         webbrowser.open(f"http://localhost:{HTTP_PORT}")
     ende = asyncio.Event()
