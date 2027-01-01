@@ -381,16 +381,13 @@ class Erkennung:
     RUHE_GROSS = 0.8       # ... und so lange, wenn die Aenderung groesser ist als ein Dart, etwa eine Hand
     EIN_DART = 5000        # groesser (mm2) war bei echten Wuerfen kein einzelner Dart
     DART_MIN, DART_MAX = 110, 7000   # Flaeche in mm2 der Scheibenebene
-    ZEIGEN = 0.9           # so lange (Sekunden) auf einen Dart zeigen, um ihn zum Korrigieren auszuwaehlen ...
-    ZEIGEN_FELD = 1.3      # ... und so lange danach auf das richtige Feld
-    ZEIGEN_ENDE = 12       # ohne Feld verfaellt die Auswahl nach so vielen Sekunden
 
     def __init__(self, datei=None):
         self.datei = datei     # hier wird die Ausrichtung gemerkt
         self.lock = threading.RLock()
         self.nachsehen = False
         self.gestoert = 0
-        self.H = self.roi_klein = None
+        self.H = None
         self.groesse = None
         self.status, self.text = "kalibrieren", "Scheibe noch nicht ausgerichtet"
         self._leeren()
@@ -400,10 +397,6 @@ class Erkennung:
         self.letzte, self.wartend = [], []
         self.kein_dart = 0
         self.probe = None
-        self.darts = []            # was gerade steckt, zum Korrigieren mit dem Finger
-        self.nah = self.roi_klein  # Suchbereich samt Umgebung der Darts, halbe Aufloesung
-        self.hand = self.ref_klein = self.wahl = None     # wahl: der mit dem Finger ausgewaehlte Dart
-        self.beruehrt = False
         self.schwelle, self.rauschen, self.licht = self.SCHWELLE, 0.0, 1.0
         self.ruhig, self.ruhig_seit, self.pause = 0, 0.0, 0.0
         self.ziehen = False
@@ -571,9 +564,8 @@ class Erkennung:
             self.proben[roi.shape] = ys[::7], xs[::7]
         return self.proben[roi.shape]
 
-    def _diff(self, a, b, roi=None, ueberall=False):
-        """Groesster Farbunterschied je Pixel, Belichtungsschwankung herausgerechnet.
-        ueberall: auch ausserhalb des Suchbereichs"""
+    def _diff(self, a, b, roi=None):
+        """Groesster Farbunterschied je Pixel, Belichtungsschwankung herausgerechnet."""
         roi = self.roi if roi is None else roi
         o = self._stichprobe(roi)
         x, y = (k[o].astype(np.float32).ravel() for k in (a, b))
@@ -581,7 +573,7 @@ class Erkennung:
         faktor = np.clip(np.median(y[gut] / x[gut]), 0.6, 1.6) if gut.sum() > 200 else 1.0
         d = groesster_kanal(cv2.absdiff(cv2.convertScaleAbs(a, alpha=float(faktor)), b))
         d = cv2.subtract(d, cv2.convertScaleAbs(self._kanten(a), alpha=0.12))    # Restversatz an Kanten
-        return d if ueberall else cv2.bitwise_and(d, roi)
+        return cv2.bitwise_and(d, roi)
 
     def _schatten_weg(self, d, vor, nach):
         """Schatten machen eine Stelle dunkler, lassen die Farbe aber gleich.
@@ -622,14 +614,12 @@ class Erkennung:
                                                              interpolation=cv2.INTER_AREA), (3, 3))
         if vorher is None:
             return False
-        m = (self._diff(vorher, self.klein, self.nah) > self.schwelle).astype(np.uint8)
+        m = (self._diff(vorher, self.klein, self.roi_klein) > self.schwelle).astype(np.uint8)
         m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
         return 4 * self._flaeche(m) > self.DART_MIN / 2
 
     def bild(self, jpg, jetzt=None):
-        """Ein Kamerabild auswerten. Rueckgabe: None, ('wurf', dart), ('gezogen',) oder beim Korrigieren mit
-        dem Finger ('gewaehlt', dart), ('ziel', dart, feld), ('gleich', dart, feld), ('korrigiert', dart, feld),
-        ('abgebrochen',)."""
+        """Ein Kamerabild auswerten. Rueckgabe: None, ('wurf', dart) oder ('gezogen',)."""
         jetzt = time.monotonic() if jetzt is None else jetzt
         with self.lock:
             img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
@@ -647,8 +637,6 @@ class Erkennung:
                 return None
             if self.wartend:
                 return ("wurf", self.wartend.pop(0))
-            if self.darts and (bewegt or self.hand or self.wahl) and (e := self._zeigen(img, jetzt)):
-                return e
             if bewegt:
                 self.ruhig, self.pause = 0, 0.0
                 self.ruhig_seit = jetzt
@@ -658,8 +646,6 @@ class Erkennung:
             self.ruhig += 1
             self.letzte = [*self.letzte, img][-3:]
             if self.ruhig < 2 or jetzt - self.ruhig_seit < self.RUHE or jetzt < self.pause:
-                return None
-            if self.hand and (self.wahl or jetzt - self.hand["da"] < 6):       # eine stille Hand ist kein Dart
                 return None
             self.pause = jetzt + self.RUHE           # solange sich nichts tut, reicht das
             self._empfindlichkeit(vorher, img)
@@ -684,13 +670,8 @@ class Erkennung:
         if self.steckt and m_leer < self.DART_MIN:
             self.ref = self.leer = img
             self.steckt = self.ziehen = False
-            self.darts, self.nah, self.wahl, self.beruehrt = [], self.roi_klein, None, False
             self.status, self.text = "bereit", "Bereit"
             return ("gezogen",)
-        if self.beruehrt:                    # beim Anfassen etwas verbogene Darts sind keine neuen
-            self.beruehrt = False
-            if all(self._steckt(d, d_leer) for d in self.darts):
-                self.ref = img
         if self.ziehen:
             self.status, self.text = "ziehen", "Darts ziehen"
             return None
@@ -728,8 +709,8 @@ class Erkennung:
                 self.status, self.text = "ziehen", "Darts ziehen"
                 return None
         self.heller = cv2.subtract(*(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY).astype(np.float32) for b in (img, self.ref)))
-        neue = self._spitzen(roh, m)
-        if not neue:
+        spitzen = self._spitzen(roh, m)
+        if not spitzen:
             self.status, self.text = "gestoert", "Änderung erkannt, aber kein Dart"
             self.kein_dart += 1
             if self.kein_dart == 1:
@@ -741,220 +722,24 @@ class Erkennung:
                     self.leer = img
             return None
         self.kein_dart = 0
-        wuerfe = [werten(float(x), float(y)) for x, y in self.zu_wertung([p for p, _ in neue])]
+        wuerfe = [werten(float(x), float(y)) for x, y in self.zu_wertung(spitzen)]
         self.probe = (self.ref, img, wuerfe)
-        self.darts += [self._merken(w, p, teil, img) for w, (p, teil) in zip(wuerfe, neue)]
-        k = 2 * round(25 * self.px_mm) + 1
-        for _, teil in neue:
-            teil = cv2.resize(255 * teil, self.nah.shape[1::-1], interpolation=cv2.INTER_AREA)
-            self.nah = cv2.max(self.nah, 255 * (cv2.dilate(teil, np.ones((k, k), np.uint8)) > 0).astype(np.uint8))
         self.ref = img
-        self.steckt, self.wahl = True, None
+        self.steckt = True
         self.wartend = wuerfe[1:]
         self.status, self.text = "bereit", "Erkannt: " + ", ".join(w["name"] for w in wuerfe)
         return ("wurf", wuerfe[0])
 
     def _spitzen(self, roh, m):
-        """Alle neuen Darts als (Spitze, Maske). Meist einer; bei schnellen Wuerfen auch zwei oder drei."""
+        """Spitzen aller neuen Darts. Meist einer; bei schnellen Wuerfen auch zwei oder drei."""
         gefunden = []
         while len(gefunden) < 3:
             f = self._spitze(roh, m, weiterer=bool(gefunden))
             if f is None:
                 break
-            gefunden.append((f[0], cv2.subtract(m, f[1])))
+            gefunden.append(f[0])
             m = f[1]
         return gefunden
-
-    # -- Korrigieren mit dem Finger: erst auf den steckenden Dart zeigen, dann auf das richtige Feld
-    def _merken(self, wurf, spitze, maske, nach):
-        """ende: das Ende am Flight; nach: Bild direkt nach diesem Wurf"""
-        ys, xs = np.nonzero(maske)
-        p = np.column_stack([xs, ys]).astype(np.float32)
-        ende = p[np.linalg.norm(p - spitze, axis=1).argmax()] if len(p) else np.float32(spitze)
-        return {"wurf": wurf, "spitze": np.float32(spitze), "ende": ende, "maske": maske,
-                "stark": float(self._diff(self.leer, nach)[maske > 0].mean()) if len(p) else 0.0}
-
-    def _steckt(self, dart, d_leer, verdeckt=None):
-        """Steckt der Dart noch? None, wenn die Hand ihn zum groessten Teil verdeckt."""
-        w = dart["maske"] > 0
-        if verdeckt is not None:
-            frei = w & ~verdeckt
-            if frei.sum() < 0.15 * w.sum():
-                return None
-            w = frei
-        return bool(w.any() and d_leer[w].mean() > 0.5 * dart["stark"])
-
-    def _fingerspitze(self, img):
-        """Eine Hand kommt vom Bildrand und ist groesser als jeder Dart. Rueckgabe: ihr aeusserstes Ende
-        vor der Scheibe als Bildpunkt oder None. Gesucht wird schnell in einem Viertel der Aufloesung."""
-        def klein(b):
-            return cv2.resize(b, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
-        if self.ref_klein is None or self.ref_klein[0] is not self.ref:
-            self.ref_klein = self.ref, klein(self.ref)
-        vor, jetzt, roi = self.ref_klein[1], klein(img), self.nah[::2, ::2]
-        d = self._schatten_weg(self._diff(vor, jetzt, self.roi_klein[::2, ::2], ueberall=True), vor, jetzt)
-        m = cv2.morphologyEx((d > 0.75 * self.schwelle).astype(np.uint8), cv2.MORPH_OPEN,
-                             np.ones((3, 3), np.uint8))
-        # Haut hebt sich von hellen Feldern wenig ab: Luecken im Finger ueberbruecken
-        n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((7, 7), np.uint8)))
-        lab[m == 0] = 0
-        if n > 1:
-            st[1:, cv2.CC_STAT_AREA] = np.bincount(lab.ravel(), minlength=n)[1:]
-        if n < 2:
-            return None
-        i = 1 + int(st[1:, cv2.CC_STAT_AREA].argmax())
-        mm2 = (4 / self.px_mm) ** 2                       # so viel Scheibe zeigt ein Pixel
-        if st[i, cv2.CC_STAT_AREA] * mm2 < self.EIN_DART:
-            return None
-        ys, xs = np.nonzero(lab == i)
-        h, w = m.shape
-        rand = (xs < 2) | (ys < 2) | (xs > w - 3) | (ys > h - 3)
-        drin = roi[ys, xs] > 0
-        if not rand.any() or drin.sum() * mm2 < self.DART_MIN or drin.sum() > 0.7 * cv2.countNonZero(roi):
-            return None
-        self.handmaske = lab == i
-        p = np.column_stack([xs, ys]).astype(np.float32)
-        weit = np.linalg.norm(p[drin] - p[rand].mean(axis=0), axis=1)
-        return self._fingerkuppe(img, p[drin][weit > weit.max() - 2].mean(axis=0) * 4 + 1.5)
-
-    def _fingerkuppe(self, img, p):
-        """Das grob gefundene Ende in voller Aufloesung: dem Finger bis zu seinem Ende folgen"""
-        k = int(50 * self.px_mm)
-        x0, y0 = max(0, int(p[0]) - k), max(0, int(p[1]) - k)
-        d = groesster_kanal(cv2.absdiff(*(z[y0:y0 + 2 * k, x0:x0 + 2 * k] for z in (self.ref, img))))
-        m = cv2.morphologyEx((d > 0.75 * self.schwelle).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        ys, xs = np.nonzero(m)
-        q = np.column_stack([xs, ys]).astype(np.float32) + np.float32([x0, y0])
-        for _ in range(3):
-            finger = q[np.linalg.norm(q - p, axis=1) < 40 * self.px_mm]
-            if len(finger) < 60 * self.px_mm ** 2:
-                break
-            v = p - finger.mean(axis=0)
-            v = v / (np.linalg.norm(v) + 1e-6)
-            n = np.array([-v[1], v[0]])
-            t, quer = (q - p) @ v, (q - p) @ n
-            nah = (np.abs(quer) < 12 * self.px_mm) & (t > -10 * self.px_mm)
-            breite = np.bincount((t[nah] + 10 * self.px_mm).astype(int))      # so breit ist der Finger je Pixel Laenge
-            ende = luecke = 0
-            for j, b in enumerate(breite):
-                luecke = 0 if b >= 4 * self.px_mm else luecke + 1
-                if luecke > 6 * self.px_mm:
-                    break
-                if not luecke:
-                    ende = j
-            ende -= 10 * self.px_mm
-            kuppe = nah & (t <= ende) & (t > ende - 9 * self.px_mm)
-            if not kuppe.any():
-                break
-            p = p + v * (ende - 3 * self.px_mm) + n * np.median(quer[kuppe])  # sie liegt etwas vor dem Rand auf
-        return np.float32(p)
-
-    def _zeigen(self, img, jetzt):
-        """Verfolgt den Finger. Rueckgabe: Ereignis (siehe bild) oder None"""
-        p, h, w = self._fingerspitze(img), self.hand, self.wahl
-        if p is not None:
-            self.beruehrt = True
-        if w and jetzt > w["bis"]:
-            self.wahl = None
-            return ("abgebrochen",)
-        if h and p is not None and np.linalg.norm(p - h["spitze"]) < 14 * self.px_mm:
-            h["daneben"] = 0
-        elif h and not h["daneben"]:
-            h["daneben"] = 1                 # ein einzelnes Bild kann taeuschen
-            return None
-        else:
-            self.hand = None if p is None else {"spitze": p, "seit": jetzt, "da": h["da"] if h else jetzt,
-                                                "daneben": 0, "fertig": False}
-        if p is None:
-            if w and w["fest"]:
-                return self._uebernehmen(img)
-            if w:                            # Hand kurz weg: danach zaehlt jede Stelle als neues Zeigen
-                w["frei"], w["spur"], w["feld"] = True, [], None
-            return None
-        ruhig = jetzt - self.hand["seit"] >= self.ZEIGEN and not self.hand["fertig"]
-        if w:
-            w["frei"] = w["frei"] or np.linalg.norm(p - w["ort"]) > 25 * self.px_mm
-            if not w["frei"]:
-                return None
-            am_flight = self._gezeigt(p, 8, 0.6)
-            if am_flight is None:
-                return self._feld_zeigen(img, p, jetzt)
-            w["spur"], w["feld"] = [], None
-            if am_flight is w["dart"]:
-                return None
-            dart = am_flight                 # doch ein anderer Dart
-        else:
-            dart = self._gezeigt(p, 110)
-        if not ruhig:
-            return None
-        self.hand["fertig"] = True
-        if dart is None:
-            return None
-        self.wahl = {"dart": dart, "ort": p, "bis": jetzt + self.ZEIGEN_ENDE, "frei": False,
-                     "spur": [], "feld": None, "fest": None, "seit": jetzt, "gemeldet": None}
-        return ("gewaehlt", dart["wurf"])
-
-    def _gezeigt(self, p, weite, ab=0.0):
-        """Der naechste Dart im Umkreis von weite mm; ab: nur der hintere Teil zaehlt (0 Spitze, 1 Flight)"""
-        def abstand(d):
-            v = d["ende"] - d["spitze"]
-            t = np.clip((p - d["spitze"]) @ v / (v @ v + 1e-6), ab, 1)
-            return np.linalg.norm(d["spitze"] + t * v - p) / self.px_mm
-        d = min(self.darts, key=abstand)
-        return d if abstand(d) < weite else None
-
-    def _feld_zeigen(self, img, p, jetzt):
-        """Ein Dart ist ausgewaehlt, der Finger zeigt auf ein Feld. Es gilt, wenn er lange genug darauf bleibt."""
-        w = self.wahl
-        w["spur"] = [*w["spur"], p][-5:]
-        feld = self._feld(np.median(w["spur"], axis=0))
-        name = feld and feld["name"]
-        if name != w["feld"]:
-            w["feld"], w["seit"] = name, jetzt
-            return None
-        if name is None or jetzt - w["seit"] < 0.3:
-            return None
-        w["bis"] = jetzt + self.ZEIGEN_ENDE
-        if jetzt - w["seit"] >= self.ZEIGEN_FELD:
-            w["fest"], self.hand["fertig"] = feld, True
-        if w["fest"]:
-            hand = cv2.resize(self.handmaske.astype(np.uint8), img.shape[1::-1], interpolation=cv2.INTER_NEAREST)
-            if e := self._uebernehmen(img, cv2.dilate(hand, np.ones((9, 9), np.uint8)) > 0):
-                return e
-            if w["gemeldet"] != "gleich":
-                w["gemeldet"] = "gleich"
-                return ("gleich", w["dart"]["wurf"], w["fest"])
-            return None
-        if name != w["gemeldet"]:
-            w["gemeldet"] = name
-            return ("ziel", w["dart"]["wurf"], feld)
-        return None
-
-    def _uebernehmen(self, img, hand=None):
-        """Das gezeigte Feld eintragen, falls noch alle Darts stecken: Wer sie zieht, haelt die Hand auch vor
-        die Scheibe. Verdeckt die Hand den Dart ganz, bleibt es offen, bis sie weg ist."""
-        w, d_leer = self.wahl, self._diff(self.leer, img)
-        da = [self._steckt(d, d_leer, hand) for d in self.darts]
-        if any(x is False for x in da):
-            self.wahl = None
-            return ("abgebrochen",)
-        if next(x for d, x in zip(self.darts, da) if d is w["dart"]) is None:
-            return None
-        self.wahl = None
-        return ("korrigiert", w["dart"]["wurf"], w["fest"])
-
-    def _feld(self, p):
-        """Feld unter dem Finger. Triple, Doppel und Bull sind schmaler als ein Finger, deshalb gelten sie
-        hier ringsum 3 mm breiter. Knapp ausserhalb der Scheibe ist ein Fehlwurf, noch weiter weg nichts."""
-        x, y = map(float, self.zu_wertung([p])[0])
-        r = math.hypot(x, y)
-        if r > 205:
-            return None
-        for innen, aussen in ((0, R_BULL), (R_T1, R_T2), (R_D1, R_D2)):
-            if innen - 3 <= r <= aussen + 3:
-                f = (innen + aussen) / 2 / max(r, 1e-6)
-                return werten(x * f, y * f)
-        return werten(x, y)
 
     def _dartlinie(self, roh, m, weiterer):
         """Laengste durchgehende Linie im Bildunterschied, die zur Kameraperspektive passt: der Dart
@@ -1476,8 +1261,7 @@ class Spiel:
             if kamera:
                 return
             self.weiter()
-        # kamera: daran bleibt der steckende Dart erkennbar, auch wenn sein Feld korrigiert wird
-        self._offen()["darts"].append({**d, "kamera": [d["x"], d["y"]]} if kamera else d)
+        self._offen()["darts"].append(d)
 
     def weiter(self):
         if self.rechnen(self.leg)[2] is None:
@@ -1513,15 +1297,7 @@ class Spiel:
     def korrektur(self, i, d):
         a = self.leg["aufnahmen"]
         if a and not a[-1]["zu"] and 0 <= i < len(a[-1]["darts"]):
-            alt = a[-1]["darts"][i]
-            a[-1]["darts"][i] = {**d, "kamera": alt["kamera"]} if "kamera" in alt else d
-
-    def nummer(self, d):
-        """Der wievielte Dart der offenen Aufnahme (ab 0) ist dieser Kamerawurf? None, wenn er dort nicht
-        mehr steht, zum Beispiel weil er zurueckgenommen wurde."""
-        a = self.leg["aufnahmen"]
-        darts = a[-1]["darts"] if a and not a[-1]["zu"] else []
-        return next((i for i, e in enumerate(darts) if e.get("kamera") == [d["x"], d["y"]]), None)
+            a[-1]["darts"][i] = d
 
     @staticmethod
     def _ausbeute(i, zeilen, sieger):
@@ -1604,21 +1380,13 @@ class Platz:
     def __init__(self, datei=None):
         self.auge = Erkennung(datei)
         self.jpg, self.zeit = None, 0.0
-        self.sagen()
-
-    def sagen(self, text="", darts=(), dauer=0.0, feld=""):
-        """Kurze Meldung beim Korrigieren mit dem Finger. Hervorgehoben werden darts (Nummern) und feld (Name)"""
-        self.meldung, self.pruefen, self.feld, self.bis = text, list(darts), feld, time.monotonic() + dauer
 
     def bild_da(self, jpg):
         self.jpg, self.zeit = jpg, time.monotonic()
 
     def kamera(self):
         an = self.jpg is not None and time.monotonic() - self.zeit < 4
-        neu = an and time.monotonic() < self.bis
         return {"an": an, "status": self.auge.status if an else "aus",
-                "meldung": self.meldung if neu else "", "pruefen": self.pruefen if neu else [],
-                "feld": self.feld if neu else "",
                 "text": self.auge.text if an else "Kamera nicht verbunden"}
 
 
@@ -1767,32 +1535,6 @@ def wurf_zaehlt(ort):
     return False
 
 
-def mit_finger(ort, art, dart=None, feld=None):
-    """Korrigieren mit dem Finger: Ereignisse der Erkennung (siehe Erkennung.bild) auf den Spielstand anwenden"""
-    platz = plaetze[ort]
-    if art == "abgebrochen" or ort_dran() != ort:
-        platz.sagen()
-        return
-    i = spiel.nummer(dart)
-    if i is None:
-        platz.sagen("Dieser Dart steht nicht mehr im Spielstand.", dauer=5)
-        return
-    alt = spiel.leg["aufnahmen"][-1]["darts"][i]["name"]
-    if art == "gewaehlt":
-        platz.sagen(f"Dart {i + 1} ({alt}) gewählt. Zeig jetzt auf das richtige Feld.", [i], Erkennung.ZEIGEN_ENDE)
-    elif art == "ziel":
-        platz.sagen(f"Dart {i + 1}: {feld['name']}? Finger ruhig halten.", [i], Erkennung.ZEIGEN_ENDE, feld["name"])
-    elif art == "gleich":              # die Hand verdeckt den Dart
-        platz.sagen(f"Dart {i + 1} wird {feld['name']}. Hand wegnehmen.", [i], Erkennung.ZEIGEN_ENDE, feld["name"])
-    else:
-        spiel.korrektur(i, feld)
-        if ort == HIER:
-            merken({"korrektur": i, "richtig": feld, "wurf": dart, "finger": True})
-        platz.sagen(f"Dart {i + 1} bleibt {alt}." if alt == feld["name"]
-                    else f"Dart {i + 1} korrigiert: {feld['name']} statt {alt}.", [i], 6, feld["name"])
-        platz.auge.ziehen_abwarten(spiel.fertig())
-
-
 async def api_bild(req):
     ort = req.app[ORT]
     platz = plaetze[ort]
@@ -1809,18 +1551,14 @@ async def api_bild(req):
                 spiel.wurf(erg[1], kamera=True)
                 if spiel.fertig():
                     auge.ziehen_abwarten()
-        elif erg[0] != "gezogen":
-            mit_finger(ort, *erg)
-        else:
-            platz.sagen()
-            if ort_dran() == ort:
-                spiel.gezogen()
+        elif ort_dran() == ort:
+            spiel.gezogen()
         spiel.speichern()
     if erg or vor != (auge.status, auge.text):
         melden()
     if probe and ort == HIER:          # erst anzeigen, dann speichern. Bilder vom Freund werden nicht gespeichert
         await asyncio.to_thread(probe_speichern, probe, auge.H)
-    antwort = {"status": auge.status, "text": platz.kamera()["meldung"] or auge.text, "name": "", "rest": "", "darts": []}
+    antwort = {"status": auge.status, "text": auge.text, "name": "", "rest": "", "darts": []}
     if mitspielen:
         s = spiel.stand()
         p = s["spieler"][s["dran"]]
@@ -2637,14 +2375,13 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
   const steht=!t&&o&&!o.zu&&o.spieler==i&&s.sieger==null?o.punkte:0,z=el('span'),g=el('div',null,'tr');g.append(z);if(steht)g.append(el('small',`danach ${p.rest}`));
   if(typeof p.rest=='string')z.textContent=p.rest;else zahl('rest'+i,p.rest+steht,z,(neu,alt)=>!t&&neu>alt,1200);
   e.append(n,a,el('div',t?t.rekord??'–':p.legs),g,wegZeigen(i,p,t));return e}));
- const gezeigt=s.kamera.feld,feld=gezeigt?gezeigt.replace(/^0$/,''):(s.finish||[])[0],ganz=!gezeigt&&t&&t.art=='uhr';if(zielAlt!=feld+ganz){zielAlt=feld+ganz;$('zielfeld').innerHTML=zielfeld(feld,ganz)}
+ const feld=(s.finish||[])[0],ganz=t&&t.art=='uhr';if(zielAlt!=feld+ganz){zielAlt=feld+ganz;$('zielfeld').innerHTML=zielfeld(feld,ganz)}
  const summe=el('div');
- $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i||s.kamera.pruefen.includes(i)?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]||!darf();
+ $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]||!darf();
   k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
   k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),summe);
  if(o&&o.bust){summe.textContent='Bust';delete laeufe.summe}else zahl('summe',o?o.punkte:0,summe,neu=>!neu,500);
  $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
-  :s.kamera.meldung?s.kamera.meldung
   :t&&s.ende?`Geschafft: ${t.ergebnis} ${t.art=='uhr'?'Darts':'Punkte'}${t.neuer_rekord?'. Neuer Rekord!':''}`
   :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das ${s.ende?'Match':'Leg'}!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'

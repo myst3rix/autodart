@@ -43,16 +43,6 @@ def szene(cam, darts, rng, gain=1.0, versatz=(0,0)):
     if any(versatz): img=cv2.warpAffine(img,np.float32([[1,0,versatz[0]],[0,1,versatz[1]]]),(W,H),borderMode=cv2.BORDER_REPLICATE)
     n1,n2=NOISE[rng.integers(len(NOISE))]; img=cv2.subtract(cv2.add(img,n1),n2)
     return cv2.imencode('.jpg',img,[1,85])[1].tobytes()
-def hand(jpg, finger):
-    """Hand mit ausgestrecktem Finger vor dem Bild, der Arm kommt von rechts unten. finger: Bildpunkt der Fingerspitze"""
-    img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
-    f = np.array(finger); v = np.array([W + 60, H + 40]) - f; v = v / np.linalg.norm(v)
-    for a, b, dick in ((0, 90, 22), (80, 190, 95), (180, 1500, 75)):
-        cv2.line(img, *(tuple(int(k) for k in f + v * (s + dick / 2)) for s in (a, b)), (120, 150, 205), dick, cv2.LINE_AA)
-    return cv2.imencode('.jpg', img, [1, 85])[1].tobytes()
-def flight(cam, d):
-    """Bildpunkt am hinteren Ende des Darts: hier fasst man ihn an"""
-    return proj(cam, np.array([d['x'], d['y'], 0.]) + d['u']*120)[0]
 def dart(rd):
     r=175*math.sqrt(rd.random()); w=rd.random()*360; x,y=A.polar(w,r)
     u=np.array([math.tan(math.radians(rd.gauss(0,5))), math.tan(math.radians(rd.gauss(-3,7))), -1.]); u/=np.linalg.norm(u)

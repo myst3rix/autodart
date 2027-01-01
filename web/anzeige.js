@@ -51,10 +51,8 @@ window.EasyDarts=(()=>{
 
  /* Freund: Spielstand und Aktionen gehen zum Gastgeber, der Zustand der Kamera kommt von hier */
  let lokal=null,ersterStand=false;
- /* Die eigene Kamera kennt nur dieser Browser, die Meldungen zum Korrigieren mit dem Finger kommen vom Gastgeber */
- const mitMeldung=(k,g)=>({...k,meldung:g.meldung,pruefen:g.pruefen,feld:g.feld});
  async function vomGastgeber(a,b){const r=await gastgeber(a,b);if(!a.startsWith('stand')||r.status!=200)return antwort(r);
-  const s=JSON.parse(text(r.bytes));if(lokal)s.kamera=mitMeldung(lokal.kamera,s.kamera);if(!ersterStand){ersterStand=true;fertigGeladen()}return antwort({status:200,bytes:bytes(s)})}
+  const s=JSON.parse(text(r.bytes));if(lokal)s.kamera=lokal.kamera;if(!ersterStand){ersterStand=true;fertigGeladen()}return antwort({status:200,bytes:bytes(s)})}
  window.fetch=async(a,o={})=>{if(typeof a!='string'||!/^(api\/|stand\?)/.test(a))return echt(a,o);
   const b=await alsBytes(o.body);return GAST?vomGastgeber(a,b):antwort(await anfrage(a,b))};
  const ereignisse=[];let befehl=0,zuletzt=0;
@@ -67,7 +65,7 @@ window.EasyDarts=(()=>{
   return r}
  const kamera=(weg,b)=>GAST&&weg=='api/bild'?bildVomFreund(b):anfrage(weg,b);
 
- function liefern(){if(!letzter)return;const s=JSON.parse(letzter);if(GAST){lokal=s;if(typeof S!='undefined'&&S){S.kamera=mitMeldung(s.kamera,S.kamera);kameraZeigen()}return}
+ function liefern(){if(!letzter)return;const s=JSON.parse(letzter);if(GAST){lokal=s;if(typeof S!='undefined'&&S){S.kamera=s.kamera;kameraZeigen()}return}
   einladen(s.online);if(!strom||!strom.onmessage)return;s.kamera.adresse=link;fertigGeladen();strom.onmessage({data:JSON.stringify(s)})}
  window.EventSource=class{constructor(){strom=this;setTimeout(liefern)}};
  async function bild(img,weg,koerper){if(img.laedt)return;img.laedt=true;
