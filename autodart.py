@@ -2491,8 +2491,9 @@ async function callyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.nam
  if(!f)wahl=null;callySagt(satz,f||b.text||(b.art=='weiter'?'Alles klar, weiter geht’s.':'Der letzte Dart ist zurückgenommen.'),f?'info':'fertig')}
 let hoerer=null,cwecker=0,crueck=null,cfrei=false,cversuche=0;
 const SPRACHE=window.SpeechRecognition||window.webkitSpeechRecognition;
-/* Kann der Browser Deutsch schon ohne Internet, bleibt das Gesprochene auf dem Geraet */
-let clokal=false;const clokalPruefen=async laden=>{if(SPRACHE&&SPRACHE.available)try{const o={langs:['de-DE'],processLocally:true},s=await SPRACHE.available(o);clokal=s=='available';
+/* Kann der Browser Deutsch schon ohne Internet, bleibt das Gesprochene auf dem Geraet. Erst nachsehen, wenn Cally
+   gebraucht wird: Browser ohne Sprachdienst (headless) stuerzen bei dieser Frage ab */
+let clokal=null;const clokalPruefen=async laden=>{clokal=!!clokal;if(SPRACHE&&SPRACHE.available)try{const o={langs:['de-DE'],processLocally:true},s=await SPRACHE.available(o);clokal=s=='available';
  if(laden&&!clokal&&s!='unavailable')SPRACHE.install(o).then(ok=>{clokal=!!ok},()=>{})}catch(e){}};
 function ohr(){const h=new SPRACHE();h.lang='de-DE';h.interimResults=true;h.maxAlternatives=5;if(clokal)h.processLocally=true;return h}
 function callyZustand(z,status){const f=$('cfenster');f.className=z;$('cstatus').textContent=status;$('csprechen').textContent=z=='hoert'?'Zuhören beenden':'Noch einmal sprechen'}
@@ -2508,8 +2509,9 @@ function callyTippen(grund){$('ctippen').hidden=false;$('csprechen').hidden=true
 async function callyHoeren(frage){clearTimeout(cwecker);if(window.speechSynthesis)speechSynthesis.cancel();
  $('cgehoert').textContent='';
  if(!SPRACHE||!isSecureContext)return callyTippen(SPRACHE?'Das Mikrofon geht nur über eine https-Adresse oder direkt am PC. Schreib mir, was ich tun soll.':'Dieser Browser kann keine Sprache erkennen. Schreib mir, was ich tun soll.');
- if(hoerer)hoerer.abort();const h=hoerer=ohr();let gehoert=null,fehler='';
  $('cantwort').textContent=frage||'Was kann ich für dich tun?';callyZustand('hoert','Ich höre zu …');
+ if(clokal==null&&SPRACHE.available){await clokalPruefen();if($('cfenster').hidden||hoerer)return}
+ if(hoerer)hoerer.abort();const h=hoerer=ohr();let gehoert=null,fehler='';
  h.onresult=e=>{if(h!=hoerer)return;const r=e.results[e.results.length-1];gehoert=[...r].map(a=>a.transcript.trim()).filter(Boolean);if(gehoert[0])$('cgehoert').textContent=`„${gehoert[0]}“`};
  h.onerror=e=>fehler=e.error;
  h.onend=()=>{if(h!=hoerer)return;hoerer=null;if(gehoert&&gehoert.length)return callyTun(gehoert);
@@ -2550,7 +2552,7 @@ function callyWachen(){clearTimeout(wwecker);if(wache||!cimmer()||!$('cfenster')
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)callyWachen();else if($('cfenster').hidden)cruhe()});
 $('cimmerzeile').hidden=FERN||!SPRACHE||!isSecureContext;$('cimmer').checked=cimmer();
 $('cimmer').onchange=e=>{cimmerSetzen(e.target.checked);if(e.target.checked)clokalPruefen(true)};
-(async()=>{await clokalPruefen();try{if((await navigator.permissions.query({name:'microphone'})).state!='granted')return}catch(e){return}callyWachen()})();
+(async()=>{if(!cimmer())return;await clokalPruefen();try{if((await navigator.permissions.query({name:'microphone'})).state!='granted')return}catch(e){return}callyWachen()})();
 $('cally').onclick=()=>{cruhe();callyAuf(false);callyHoeren()};
 $('czu').onclick=callyZu;$('cfenster').onkeydown=e=>{if(e.key=='Escape')callyZu()};
 $('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():wache?callyZu():callyHoeren();
