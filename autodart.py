@@ -8,7 +8,7 @@ Fehlende Pakete werden beim ersten Start installiert. Ist der Ordner mit GitHub
 verbunden, holt sich das Programm neue Versionen selbst und startet dann neu.
 
 Danach oeffnet sich die Live-Seite am PC. Dort den QR-Code mit dem Handy scannen
-oder die Webcam in einem zweiten Tab oeffnen.
+oder auf der Startseite die Webcam einrichten.
 Handy und PC muessen im selben WLAN sein. Alle Daten bleiben auf dem PC
 (autodart_daten.json neben diesem Skript).
 
@@ -2322,6 +2322,11 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px 8px;
 th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
 #board.weg{display:none}#kamerabox h2:first-child{margin-top:24px}#empfang{max-width:480px;margin:24px auto 0;padding:0 16px}#empfang label{display:block;margin-bottom:14px}#empfang input{width:100%;margin-top:4px}
 #oqr{width:min(260px,100%);background:#fff;border-radius:8px;display:block;margin:0 auto 12px}a{color:var(--hell)}
+/* Kameraseite im selben Fenster: gross zum Einrichten, danach unsichtbar. Ganz ausblenden wuerde das Kamerabild anhalten */
+#hier{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--grund)}
+#hier>div{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px}#hier h2{margin:0 auto 0 0}#hier iframe{flex:1;width:100%;border:0}
+#hier.still{inset:auto auto 0 0;width:320px;height:240px;opacity:0;pointer-events:none;z-index:-1}
+#kknoepfe{margin-top:12px}#hierkamera{margin-bottom:6px}
 #koppeln{display:flex;gap:16px;align-items:center;background:var(--flaeche);border-radius:10px;padding:14px}
 #koppeln img{width:132px;background:#fff;border-radius:6px;flex:none}#koppeln p{margin:0 0 6px;overflow-wrap:anywhere}
 [hidden]{display:none!important}
@@ -2406,10 +2411,10 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <svg id="board" viewBox="-205 -205 410 410" role="img" aria-label="Dartscheibe, antippen um einen Wurf einzutragen"></svg>
 <div id="matchkamera"><div id="kamerabox"><h2>Kamera</h2>
 <div id="koppeln"><img src="qr.svg" alt="QR-Code für die Kameraseite"><div><p id="scan">Mit dem Handy scannen (gleiches WLAN).</p>
-<p><a id="kameratab" href="kamera" target="easydarts-kamera" hidden>Webcam in neuem Tab öffnen</a></p>
-<p><a id="hierkamera" href="kamera" hidden>Kamera auf diesem Gerät öffnen</a></p>
+<button id="hierkamera" class="haupt" hidden>Kamera dieses Geräts einrichten</button>
 <p id="adr"></p><p id="warnung" style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
-<img id="cam" alt="Livebild der Kamera" hidden></div></div>
+<img id="cam" alt="Livebild der Kamera" hidden>
+<div id="kknoepfe" class="knoepfe" hidden><button id="keinst">Kamera einstellen</button><button id="kaus">Kamera ausschalten</button></div></div></div>
 </section></main>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
@@ -2549,19 +2554,47 @@ $('beitritt').onsubmit=async e=>{e.preventDefault();const n=$('gastname').value.
 function empfang(){const da=!!S.freund,w=S.wartet;$('empfang').hidden=da&&!w;$('beitritt').hidden=da;$('warten').hidden=!da;
  $('warten').textContent=`Du bist dabei, ${S.freund}. Richte schon deine Kamera ein. Gleich startet das Spiel.`;
  $('spielfeld').hidden=$('tafel').hidden=!da||w;$('match').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
-if(GAST){for(const i of['zumenue','adr','warnung'])$(i).hidden=true;$('hierkamera').hidden=PC;
+if(GAST){for(const i of['zumenue','adr','warnung'])$(i).hidden=true;
  $('scan').textContent='Mit dem Handy scannen, das auf deine Scheibe schaut.';
  try{$('gastname').value=localStorage.autodartName||''}catch(e){}}
-/* Webcam im zweiten Tab: Der Browser gibt sie nur ueber localhost oder https frei */
-$('kameratab').hidden=!PC;
-/* Der Kamera-Tab liegt im Hintergrund und kann den Bildschirm nicht wach halten, das macht die Anzeige */
+/* Kamera dieses Geraets: einmal einrichten, danach laeuft die Kameraseite unsichtbar im selben Fenster weiter.
+   Der Browser gibt sie nur ueber localhost oder https frei */
+$('hierkamera').hidden=!isSecureContext;if(PC)$('hierkamera').textContent='Webcam einrichten';
+let kam=null,kamModus='',frei=null;
+const kamMerk=()=>{try{return JSON.parse(localStorage.easydartsKamera||'null')}catch(e){return null}};
+const kamHalten=()=>new Promise(r=>frei=r);           // zwei Fenster sollen sich nicht um die Kamera streiten
+/* art: weiter = nach dem Neuladen unsichtbar fortsetzen, pruefen = mit der letzten Ausrichtung starten, neu = von vorn */
+function kamOeffnen(art){if(kam)return kamZeigen();
+ kam=el('div',null,art=='weiter'?'still':'');kam.id='hier';kamModus='';kam.setAttribute('role','dialog');kam.setAttribute('aria-label','Kamera einrichten');
+ const k=el('div'),zu=el('button','Abbrechen'),f=el('iframe');zu.id='hierzu';zu.onclick=()=>kamModus=='lauf'?kamWeg():kamAus();
+ k.append(el('h2','Kamera einrichten'),zu);f.name=art;f.allow='camera; screen-wake-lock';f.title='Kamera einrichten';f.src='kamera';
+ kam.append(k,f);document.body.append(kam);kam.inert=art=='weiter';if(!kam.inert)zu.focus();if(S)kameraZeigen()}
+function kamZeigen(){kam.className='';kam.inert=false;$('hierzu').textContent=kamModus=='lauf'?'Fertig':'Abbrechen';$('hierzu').focus();kameraZeigen()}
+function kamWeg(){if(!kam)return;kam.className='still';kam.inert=true;kameraZeigen()}
+function kamAus(){if(kam)kam.remove();kam=null;if(frei)frei();frei=null;
+ try{const m=kamMerk();if(m)localStorage.easydartsKamera=JSON.stringify({...m,an:false});delete sessionStorage.easydartsKamera}catch(e){}kameraZeigen()}
+/* Meldet die Kameraseite. Ausgerichtet: verschwindet von selbst. Braucht sie Hilfe, kommt sie wieder nach vorn */
+function kameraModus(m){const vorher=kamModus;if(!kam||m==vorher)return;kamModus=m;
+ if(m=='lauf'){$('hierzu').textContent='Fertig';try{sessionStorage.easydartsKamera=1}catch(e){}const k=kam;
+  if(!kam.className)setTimeout(()=>{if(k==kam&&kamModus=='lauf')kamWeg()},1500)}
+ else if((m=='suche'||m=='fehler')&&kam.className)kamZeigen();else $('hierzu').textContent='Abbrechen'}
+$('hierkamera').onclick=()=>{kamOeffnen(kamMerk()?'pruefen':'neu');if(!frei&&navigator.locks)navigator.locks.request('easydarts-kamera',{ifAvailable:true},s=>s&&kamHalten())};
+$('keinst').onclick=()=>kamZeigen();$('kaus').onclick=kamAus;
+async function kamFortsetzen(){const will=()=>{const m=kamMerk();return m&&m.an};
+ if(!isSecureContext||!navigator.locks||!will())return;
+ try{if((await navigator.permissions.query({name:'camera'})).state!='granted')return}catch(e){return}
+ navigator.locks.request('easydarts-kamera',()=>{if(kam)return kamHalten();
+  let hier=false;try{hier=!!sessionStorage.easydartsKamera}catch(e){}
+  if(!will()||S.kamera.an&&!hier)return;             // inzwischen ausgeschaltet, oder eine andere Kamera laeuft schon
+  kamOeffnen('weiter');return kamHalten()})}
+/* Die Kamera laeuft unsichtbar mit, deshalb haelt die Anzeige den Bildschirm wach */
 let wach=null;
 async function wachHalten(an){if(document.hidden||!navigator.wakeLock||an==!!wach)return;
  if(!an){wach.release();wach=null;return}
  wach={release(){}};try{const w=wach=await navigator.wakeLock.request('screen');w.onrelease=()=>{if(wach==w)wach=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(S)wachHalten(S.kamera.an)});
-function kameraZeigen(){const k=S.kamera;wachHalten(k.an);if(!isSecureContext&&k.adresse)$('kameratab').href=k.adresse;$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
- $('koppeln').hidden=k.an;$('cam').hidden=!k.an}
+function kameraZeigen(){const k=S.kamera;wachHalten(k.an);$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
+ $('koppeln').hidden=k.an||!!kam;$('cam').hidden=!k.an;$('kknoepfe').hidden=!kam}
 const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
 /* Zahlen laufen zum neuen Wert, auch wenn die Anzeige zwischendurch neu aufgebaut wird */
 let laeufe={},laeuft=false,partie='',geworfen=[];
@@ -2615,7 +2648,7 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
  $('treffer').innerHTML=d.map((t,i)=>{let x=t.x,y=t.y,r=Math.hypot(x,y);if(r>198){x*=198/r;y*=198/r}
   return `<g transform="translate(${x} ${y})"><circle r="6.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text font-size="9" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`}).join('');}
 const neuerStand=n=>{if(S&&S.version!=n.version)return location.reload();
- const erstes=!S,neuesSpiel=S&&S.spiel!=n.spiel;S=n;if(erstes)ansichtZeigen();else if(neuesSpiel&&!GAST&&!ansicht)location.hash='spiel';zeigen()};
+ const erstes=!S,neuesSpiel=S&&S.spiel!=n.spiel;S=n;if(erstes){ansichtZeigen();kamFortsetzen()}else if(neuesSpiel&&!GAST&&!ansicht)location.hash='spiel';zeigen()};
 const getrennt=t=>{$('kstat').textContent=t;$('kstat').className=''};
 if(!GAST){const q=new EventSource('events');q.onmessage=e=>neuerStand(JSON.parse(e.data));
  q.onerror=()=>getrennt('Verbindung zum Programm getrennt')}
@@ -2643,7 +2676,6 @@ body{padding:12px;min-height:100dvh;display:flex;flex-direction:column;gap:12px;
 <label id="zoomzeile" hidden>Zoom<input id="zoom" type="range" min="1" max="5" step="0.05" value="1"><output id="zw">1,0×</output></label>
 <label id="wahl" hidden>Kamera<select id="geraet"></select></label>
 <p id="stand" class="zahl"></p>
-<p id="tabhinweis" hidden>Lass diesen Tab offen und wechsle zum Tab mit dem Spielstand. Die Kamera läuft im Hintergrund weiter.</p>
 <div class="k"><button class="haupt" id="an">Kamera starten</button><button id="wechsel">Mit Frontkamera starten</button><button class="haupt" id="passt" hidden>Raster passt</button><button class="haupt" id="ok" hidden>Punkt setzen</button>
 <button id="dreh" hidden>Zahlen weiterdrehen</button><button id="hand" hidden>Von Hand setzen</button><button id="kal" hidden>Neu ausrichten</button><button id="leer" hidden>Scheibe ist leer</button></div>
 <script>
@@ -2664,12 +2696,18 @@ uhr.onmessage=e=>{wecker.get(e.data)();wecker.delete(e.data)};
 const warte=ms=>new Promise(r=>{wecker.set(++weckNr,r);uhr.postMessage([weckNr,ms])}),klemm=(x,a,b)=>Math.min(b,Math.max(a,x));
 const jpeg=()=>new Promise(r=>{ausschnitt(roh.getContext('2d'),roh.width,roh.height);roh.toBlob(r,'image/jpeg',.85)});
 const zeige=(...ids)=>{['passt','ok','dreh','hand','kal','leer','zoomzeile','wechsel'].forEach(i=>$(i).hidden=!ids.includes(i));
- $('wahl').hidden=!PC||geraete.length<2||!ids.includes('wechsel');$('tabhinweis').hidden=!PC||modus!='lauf'||parent!==window;
- document.body.className=(vorne?'vorne ':'')+modus};
+ $('wahl').hidden=!PC||geraete.length<2||!ids.includes('wechsel');
+ document.body.className=(vorne?'vorne ':'')+modus;melden(modus)};
+/* Im Fenster der Anzeige: Bescheid geben, und die Ausrichtung fuer das naechste Mal merken */
+const IMFENSTER=parent!==window,melden=m=>{if(IMFENSTER)try{parent.kameraModus(m)}catch(e){}};
+const unsichtbar=()=>{try{return IMFENSTER&&frameElement.parentNode.className=='still'}catch(e){return false}};
+let merk=null;
+function merkLaden(){if(IMFENSTER)try{merk=JSON.parse(localStorage.easydartsKamera||'null')}catch(e){}return merk}
+function merken(punkte,hand){if(IMFENSTER)try{localStorage.easydartsKamera=JSON.stringify({an:true,punkte,hand,w:roh.width,h:roh.height,zoom,cx,cy,drehung,vorne,geraet})}catch(e){}}
 async function zaehlen(t,s){for(;s;s--){$('text').textContent=`${t} ${s} s`;await warte(1000)}}
 const oeffnen=()=>navigator.mediaDevices.getUserMedia({audio:false,video:{...(PC?geraet?{deviceId:{exact:geraet}}:{}:{facingMode:{ideal:vorne?'user':'environment'}}),width:{ideal:1920},height:{ideal:1080}}})
  .catch(e=>{if(!geraet||e.name!='OverconstrainedError'&&e.name!='NotFoundError')throw e;geraet='';return oeffnen()});     // gemerkte Webcam ist abgesteckt
-async function starten(front){
+async function starten(front,alt){
  if(!navigator.mediaDevices){$('text').textContent='Die Kamera geht nur über die https-Adresse aus dem QR-Code.';return}
  const erstes=modus=='aus',vorher=vorne;let fehler='';
  modus='wechsel';vorne=front;stand++;$('an').disabled=$('wechsel').disabled=true;
@@ -2678,16 +2716,33 @@ async function starten(front){
  catch(e){fehler=e.name=='NotAllowedError'?'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen erlauben und die Seite neu laden.':e.name=='NotReadableError'?'Die Kamera wird gerade von einem anderen Programm oder Tab benutzt. Dort schließen und noch einmal versuchen.':'Kamera ließ sich nicht starten: '+e.message;
   vorne=vorher;if(!erstes)try{v.srcObject=await oeffnen()}catch(e){location.reload();return}}
  $('an').disabled=$('wechsel').disabled=false;
- if(fehler){$('text').textContent=fehler;if(erstes){modus='aus';return}await warte(2500)}
+ if(fehler){$('text').textContent=fehler;if(erstes){modus='aus';melden('fehler');return}await warte(2500)}
  try{await v.play()}catch(e){}
  spur=v.srcObject.getVideoTracks()[0];
+ spur.onended=()=>{$('text').textContent='Die Kamera wurde getrennt. Bitte wieder anschließen und neu starten.';modus='getrennt';zeige('wechsel');$('wechsel').textContent='Neu starten';$('wechsel').onclick=()=>location.reload();melden('fehler')};
  const ist=spur.getSettings().facingMode;if(ist&&!PC)vorne=ist=='user';     // manche Geraete haben nur eine Kamera
  const k=spur.getCapabilities?spur.getCapabilities():{};
  kann=k.zoom&&k.zoom.max>1?k.zoom:null;cx=cy=.5;drehung=0;
  if(PC)await webcams();
  $('wechsel').textContent=wechselText();$('passt').textContent=vorne?'Ausrichten':'Raster passt';
- $('an').hidden=true;$('buehne').hidden=false;wach();setzeZoom(1);suchen();if(erstes){malen();schleife()}}
+ $('an').hidden=true;$('buehne').hidden=false;wach();
+ if(alt){cx=alt.cx;cy=alt.cy;drehung=alt.drehung}
+ setzeZoom(alt?alt.zoom:1);
+ if(alt){await warte(800);modus='pruefen';pruefBis=0;zeige('kal');$('text').textContent='Letzte Ausrichtung wird geprüft ...'}else suchen();
+ if(erstes){malen();schleife()}}
 $('an').onclick=()=>starten(false);
+/* Nach dem Neuladen: Kennt das Programm die Ausrichtung noch, geht es sofort weiter. Sonst wird die Scheibe gesucht
+   und muss da sein, wo sie zuletzt war. Ist sie woanders, richtet der Spieler neu aus */
+let pruefBis=0;
+async function pruefen(){
+ if(name=='weiter'){const s=(await(await api('bild',await jpeg(),'image/jpeg')).json()).status;
+  if(modus!='pruefen')return;if(s&&!['kalibrieren','aus'].includes(s)){modus='lauf';zeige('leer','kal','wechsel');return}}
+ const j=await erkenne();if(modus!='pruefen')return;
+ if(!pruefBis)pruefBis=Date.now()+10000;
+ const gleich=roh.width==merk.w&&roh.height==merk.h,passt=j.gefunden&&j.ganz&&gleich&&j.punkte.every((q,i)=>Math.hypot(q[0]-merk.punkte[i][0],q[1]-merk.punkte[i][1])<.04);
+ if(!passt&&Date.now()<pruefBis)return;
+ if(passt||merk.hand&&!j.gefunden&&gleich){modus='fest';zeige();if(await fixieren(passt?j.punkte:merk.punkte,merk.hand))return}
+ suchen()}
 async function webcams(){try{geraete=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind=='videoinput')}catch(e){}
  geraet=spur.getSettings().deviceId||'';$('geraet').replaceChildren(...geraete.map((d,i)=>new Option(d.label||`Kamera ${i+1}`,d.deviceId,false,d.deviceId==geraet)))}
 $('geraet').onchange=e=>{geraet=e.target.value;try{localStorage.easydartsWebcam=geraet}catch(e){}starten(vorne)};
@@ -2743,9 +2798,9 @@ $('passt').onclick=async()=>{
  await warte(900);
  for(let i=0;i<3;i++){try{const j=await erkenne();if(j.gefunden&&j.ganz){f=j;break}}catch(e){}}
  if(!await fixieren(f.punkte))suchen()};
-async function fixieren(p){let r,j;try{r=await api('kalibrieren',{punkte:p,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
+async function fixieren(p,hand){let r,j;try{r=await api('kalibrieren',{punkte:p,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
  if(!r.ok){$('text').textContent=j.fehler;await warte(2500);return false}
- raster=j.raster;rasterBis=Date.now()+(vorne?20000:8000);modus='lauf';zeige('leer','kal','wechsel');return true}
+ raster=j.raster;rasterBis=Date.now()+(vorne?20000:8000);modus='lauf';merken(p,!!hand);zeige('leer','kal','wechsel');return true}
 /* Von Hand ausrichten, falls die Automatik nichts findet */
 $('hand').onclick=async()=>{if(vorne){modus='fest';zeige();await zaehlen('Geh aus dem Bild. Foto der Scheibe in',5)}
  modus='kal';pts=[];akt=null;raster=fund=null;standbild=document.createElement('canvas');
@@ -2770,10 +2825,11 @@ $('ok').onclick=async()=>{pts.push(akt);akt=null;$('ok').disabled=true;$('lupe')
  modus='fest';zeige();let p=pts;$('text').textContent='Wird fixiert ...';
  try{const b=await new Promise(r=>standbild.toBlob(r,'image/jpeg',.9)),j=await(await api('erkennen?punkte='+pts.flat().map(x=>x.toFixed(5)).join(','),b,'image/jpeg')).json();if(j.gefunden)p=j.punkte}catch(e){}
  if(vorne)await zaehlen('Geh aus dem Bild. Es geht los in',5);
- if(!await fixieren(p))$('hand').onclick()};
+ if(!await fixieren(p,true))$('hand').onclick()};
 function kreuz(p,f){const x=p[0]*c.width,y=p[1]*c.height;g.strokeStyle=f;g.lineWidth=2;g.beginPath();g.moveTo(x-16,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+16,y);g.moveTo(x,y-16);g.lineTo(x,y-3);g.moveTo(x,y+3);g.lineTo(x,y+16);g.stroke()}
 function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
  if(modus!='kal'&&modus!='fest')masse();
+ if(unsichtbar())return;
  if(modus=='kal')g.drawImage(standbild,0,0,c.width,c.height);else ausschnitt(g,c.width,c.height);
  if(modus=='kal'){pts.forEach(p=>kreuz(p,'#4be08c'));if(akt){kreuz(akt,'#ffe23d');
   const l=$('lupe').getContext('2d'),s=c.width/16;l.fillStyle='#000';l.fillRect(0,0,240,240);
@@ -2789,10 +2845,12 @@ function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
 let bildZeit=-1;
 function steht(){const alt=bildZeit;bildZeit=v.currentTime;return document.hidden&&bildZeit==alt}
 async function schleife(){let t=0;for(;;){await warte(modus=='lauf'?klemm(80-(performance.now()-t),5,80):130);t=performance.now();if(steht()||!roh.width||!v.videoWidth)continue;
- try{if(modus=='suche')await sucheEinmal();
+ try{if(modus=='suche')await sucheEinmal();else if(modus=='pruefen')await pruefen();
  else if(modus=='lauf'){const j=await(await api('bild',await jpeg(),'image/jpeg')).json();
+  if(modus=='lauf'&&j.status=='kalibrieren'&&merkLaden()){modus='pruefen';pruefBis=0;zeige('kal')}     // das Programm wurde neu gestartet
   if(modus=='lauf'){if(!ansage)$('text').textContent=j.text;$('stand').textContent=j.name?`${j.name}: ${j.rest}${vorne?'\\n':'   '}${j.darts.join('  ')}`:''}}
  }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await warte(1000)}}}
+if(name!='neu'&&merkLaden()){geraet=merk.geraet||geraet;starten(merk.vorne,merk)}
 </script></body></html>"""
 
 
@@ -2835,7 +2893,7 @@ async def haupt():
     except OSError as e:
         sys.exit(f"Port {HTTP_PORT} oder {HTTPS_PORT} ist belegt. Laeuft EasyDarts schon? ({e})")
     print(f"\n  Live-Ansicht:  http://localhost:{HTTP_PORT}   (andere Geraete: http://{LAN_IP}:{HTTP_PORT})"
-          f"\n  Webcam am PC:  http://localhost:{HTTP_PORT}/kamera\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n  Version:       {VERSION}\n\n  Beenden mit Strg+C\n")
+          f"\n  Handykamera:   https://{LAN_IP}:{HTTPS_PORT}/kamera\n  Version:       {VERSION}\n\n  Beenden mit Strg+C\n")
     if "--kein-browser" not in sys.argv and "--weiter" not in sys.argv:
         webbrowser.open(f"http://localhost:{HTTP_PORT}")
     ende = asyncio.Event()

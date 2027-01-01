@@ -18,10 +18,16 @@ Programm selbst neu aus.
 
 ### Webcam am Laptop oder PC
 
-Statt des Handys geht auch eine Webcam am selben Gerät: Neben dem QR-Code „Webcam in neuem Tab öffnen“ anklicken, die
-Webcam starten und ausrichten. Danach zurück zum Tab mit dem Spielstand wechseln und den Kamera-Tab offen lassen, er
-läuft im Hintergrund weiter. Hängen mehrere Kameras am PC, lässt sich dort die richtige auswählen. Steht man beim
-Ausrichten selbst im Bild, hilft „Mit Selbstauslöser ausrichten“.
+Statt des Handys geht auch eine Webcam am selben Gerät. Auf der Startseite „Webcam einrichten“ anklicken, Webcam starten
+und „Raster passt“ drücken. Danach schließt sich das Fenster und die Erkennung läuft unsichtbar im selben Tab weiter, auch
+wenn du in einen anderen Tab wechselst. Der Tab mit EasyDarts muss offen bleiben.
+
+Die Ausrichtung musst du nur einmal machen. Beim nächsten Öffnen startet die Webcam von selbst und EasyDarts prüft, ob die
+Scheibe noch an derselben Stelle ist. Nur wenn sie woanders ist, fragt es nach. Dafür muss der Browser die Kamera dauerhaft
+erlauben. Unter dem Livebild kannst du die Kamera einstellen oder ausschalten.
+
+Hängen mehrere Kameras am PC, lässt sich beim Einrichten die richtige auswählen. Steht man dabei selbst im Bild, hilft
+„Mit Selbstauslöser ausrichten“.
 
 ### Frontkamera
 
@@ -82,7 +88,7 @@ vom Freund werden nicht gespeichert. Während einer Online-Verbindung wartet Eas
 
 Unter https://myst3rix.github.io/autodart/ läuft EasyDarts komplett im Browser, ohne Installation und ohne deinen PC.
 Die Seite auf einem Laptop oder Tablet öffnen und den QR-Code mit dem Handy scannen, das auf die Scheibe schaut. Es geht
-auch mit einem Gerät allein: „Webcam in neuem Tab öffnen“ oder „Kamera auf diesem Gerät öffnen“ (im selben Fenster). Beim ersten Öffnen lädt die Seite etwa 25 MB.
+auch mit einem Gerät allein („Webcam einrichten“ oder „Kamera dieses Geräts einrichten“). Beim ersten Öffnen lädt die Seite etwa 25 MB.
 
 Die Erkennung ist dieselbe wie im Programm. Kamerabilder gehen direkt vom Handy zur Anzeige und werden nicht gespeichert.
 Beide Geräte finden sich über den kostenlosen Vermittler von PeerJS, der keine Bilder sieht. Spielstände und Rangliste
@@ -113,7 +119,8 @@ Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 
 
 `py tests/online.py` spielt eine Online-Runde mit zwei künstlichen Kameras, ohne echten Tunnel.
 
-`py tests/tabs.py` spielt mit Anzeige und Webcam in zwei Tabs, der Kamera-Tab liegt dabei verdeckt im Hintergrund.
+`py tests/webcam.py` richtet eine künstliche Webcam auf der Startseite ein und spielt, während der Tab verdeckt ist. Danach
+prüft es, ob die Ausrichtung nach Neuladen und Neustart erhalten bleibt.
 
 ## Erkennungsprotokoll
 
