@@ -84,10 +84,6 @@ class FernAuge:
         self.letzte = int(e["nr"])
         if e["art"] == "gezogen":
             return ("gezogen",)
-        if e["art"] in ("gewaehlt", "ziel", "gleich", "korrigiert", "abgebrochen"):       # Korrigieren mit dem Finger
-            z = [[float(k) for k in p] for p in e["darts"][:2]]
-            gut = len(z) == {"gewaehlt": 1, "abgebrochen": 0}.get(e["art"], 2)
-            return (e["art"], *(A.werten(x, y) for x, y in z)) if gut and all(abs(k) < 1000 for p in z for k in p) else None
         x, y = float(e["x"]), float(e["y"])
         return ("wurf", A.werten(x, y)) if abs(x) < 1000 and abs(y) < 1000 else None
 
@@ -169,11 +165,7 @@ class Eigenes:
         platz.bild_da(jpg)
         erg = platz.auge.bild(jpg)
         platz.auge.probe = None
-        e = erg and {"art": erg[0]}
-        if e and e["art"] == "wurf":
-            e.update(x=erg[1]["x"], y=erg[1]["y"])
-        elif e:
-            e["darts"] = [[d["x"], d["y"]] for d in erg[1:]]
+        e = {"art": erg[0], **({"x": erg[1]["x"], "y": erg[1]["y"]} if erg[0] == "wurf" else {})} if erg else None
         return json_antwort({"status": platz.auge.status, "text": platz.auge.text, "ereignis": e})
 
     async def ziehen(self, req):
