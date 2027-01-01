@@ -1299,6 +1299,29 @@ class Spiel:
         if a and not a[-1]["zu"] and 0 <= i < len(a[-1]["darts"]):
             a[-1]["darts"][i] = d
 
+    def letzte(self):
+        """Die letzte Aufnahme des Legs, in der Darts stehen, auch wenn sie schon beendet ist."""
+        return next((a for a in reversed(self.leg["aufnahmen"]) if a["darts"]), None)
+
+    def ansage(self, i, d):
+        """Korrektur per Sprache: geht auch noch, wenn die Darts schon gezogen sind. Ein Dart, den die Kamera
+        uebersehen hat, laesst sich nachtragen. Falsch, wenn es diesen Dart nicht geben kann."""
+        a = self.letzte() or (self._offen() if self.rechnen(self.leg)[2] is None else None)
+        if a is None or not 0 <= i <= min(len(a["darts"]), 2):
+            return False
+        if i < len(a["darts"]):
+            a["darts"][i] = d
+        else:
+            _, zeilen, sieger = self.rechnen(self.leg)
+            k = next(k for k, x in enumerate(self.leg["aufnahmen"]) if x is a)
+            if sieger is not None or (k < len(zeilen) and zeilen[k]["bust"]):
+                return False                       # danach wurde nicht mehr geworfen
+            a["darts"].append(d)
+        alle = self.leg["aufnahmen"]
+        if self.rechnen(self.leg)[2] is not None and not alle[-1]["darts"]:
+            alle.pop()                             # doch gewonnen: der naechste ist nicht mehr dran
+        return True
+
     @staticmethod
     def _ausbeute(i, zeilen, sieger):
         """Punkte und Darts eines Spielers in einem Leg. Eine beendete Aufnahme zaehlt drei Darts,
@@ -1347,7 +1370,7 @@ class Spiel:
         elif sieger is None and uebrig and not (offen and offen["fertig"]):
             weg = finish(rest[dran], uebrig, l["doppel_aus"])
         spieler[dran]["finish"] = weg
-        return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen, "finish": weg,
+        return {"spieler": spieler, "dran": dran, "sieger": sieger, "offen": offen, "letzte": self.letzte(), "finish": weg,
                 "spiel": l["spiel"], "leg_nr": len(dieses), "start": l["start"], "doppel_aus": l["doppel_aus"],
                 "ziel_legs": l.get("ziel_legs", 0), "ranked": bool(l.get("ranked")), "training": training,
                 "match_sieger": match_sieger, "ende": match_sieger is not None or bool(training and sieger == 0),
@@ -1668,7 +1691,7 @@ def gast_darf(typ):
         return False
     if typ == "leg":
         return True
-    if typ == "zurueck":
+    if typ in ("zurueck", "ansage") and (typ == "zurueck" or spiel.letzte()):
         mit_darts = [a for a in spiel.leg["aufnahmen"][-2:] if a["darts"]]
         return bool(mit_darts) and ort_von(mit_darts[-1]["spieler"]) == FREUND
     return ort_dran() == FREUND
@@ -1694,6 +1717,15 @@ async def api_aktion(req):
         if ort == HIER:
             merken(notiz)
         plaetze[ort_dran()].auge.ziehen_abwarten(spiel.fertig())
+    elif typ == "ansage":              # Cally: Feld gesagt statt angetippt
+        x, y, a = float(b["x"]), float(b["y"]), spiel.letzte()
+        d, zu = werten(x, y), bool(a and a["zu"])
+        if not spiel.ansage(int(b["i"]), d):
+            return web.json_response({"fehler": "Diesen Dart gibt es in der Aufnahme nicht."}, status=400)
+        if ort_von(a["spieler"] if a else spiel.stand()["dran"]) == HIER:
+            merken({"korrektur": int(b["i"]), "richtig": d, "ansage": True, "gezogen": zu})
+        if not zu:
+            plaetze[ort_dran()].auge.ziehen_abwarten(spiel.fertig())
     elif typ == "weiter":
         spiel.weiter()
         plaetze[ort].auge.ziehen_abwarten()
@@ -2107,6 +2139,33 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 .haken{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.haken input{min-height:0;width:22px;height:22px;accent-color:var(--cyan)}
 #fehler{color:#ff9d9d;margin:0 0 12px}#los{font-size:20px;padding:12px 28px}#olink{width:100%;margin:4px 0 12px}
 @media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko .brettbild{opacity:.3}}
+/* Cally, der Sprachassistent */
+#cally{position:fixed;right:18px;bottom:14px;z-index:7;width:84px;height:124px;padding:0;min-height:0;border:0;background:none;border-radius:20px}
+#cally svg,#cfenster svg{display:block;width:100%;height:100%;overflow:visible}
+#cally svg{filter:drop-shadow(0 0 1.5px #0b0d16) drop-shadow(0 6px 10px #0009);transform:rotate(12deg);transition:transform .2s cubic-bezier(.2,.9,.25,1)}
+#cally:hover svg,#cally:focus-visible svg{transform:rotate(0) translateY(-5px)}
+.c-auge{transform-box:fill-box;transform-origin:center;animation:c-blinzeln 5s infinite}
+@keyframes c-blinzeln{0%,95%,100%{transform:none}97.5%{transform:scaleY(.1)}}
+#cfenster{position:fixed;right:18px;bottom:18px;z-index:7;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 36px);overflow:auto;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;box-shadow:0 18px 50px #000b}
+#cfenster .ckopf{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:14px;align-items:center;padding:16px 16px 14px;background:linear-gradient(115deg,#0000 40%,#7a2fb880 60%,#2b5fd080 78%,#0000),#171926}
+#cfenster .cfigur{height:124px;transform:rotate(12deg)}
+#cfenster h2{margin:0;font-size:28px;line-height:1.1}
+#cstatus{margin:4px 0 0;color:var(--cyan)}
+#czu{align-self:start}
+#cfenster .cinhalt{padding:16px}
+#cgehoert{margin:0 0 6px;color:var(--matt)}
+#cantwort{margin:0;font-size:21px;line-height:1.3;font-weight:600}
+#cfenster h3{margin:18px 0 8px;font-size:15px;font-weight:400;color:var(--matt)}
+#cfenster ul{margin:0;padding:0;list-style:none}#ctippen{display:flex;gap:8px;margin-top:18px}#ctippen input{flex:1;min-width:0}
+#csprechen{width:100%;margin-top:18px;font-size:18px}
+.hoert .cmund1,.cmund2{display:none}.spricht .cmund1{display:none}.spricht .cmund2{display:block}
+.hoert .cmund1{display:block}
+.cwelle{display:none;fill:none;stroke:var(--cyan);stroke-width:5;stroke-linecap:round}.hoert .cwelle{display:block;animation:c-welle 1.2s ease-in-out infinite alternate}
+@keyframes c-welle{from{opacity:.25}}
+.spricht .cmund2{transform-box:fill-box;transform-origin:center;animation:c-reden .28s ease-in-out infinite alternate}@keyframes c-reden{from{transform:scaleY(.45)}}
+#match,#start{padding-bottom:150px}
+@media(max-width:700px){#cally{width:64px;height:94px;right:10px;bottom:10px}#cfenster{right:12px;bottom:12px}#match,#start{padding-bottom:116px}}
+@media(prefers-reduced-motion:reduce){.c-auge,.cwelle,.cmund2{animation:none!important}#cally svg{transition:none}}
 </style></head><body>
 <header><h1>EasyDarts</h1><span id="kstat" role="status"></span>
 <a class="knopf" id="zumenue" href="#">Menü</a></header>
@@ -2154,6 +2213,31 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <img id="cam" alt="Livebild der Kamera" hidden>
 <div id="kknoepfe" class="knoepfe" hidden><button id="keinst">Kamera einstellen</button><button id="kaus">Kamera ausschalten</button></div></div></div>
 </section></main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="cmetall"><stop offset="0" stop-color="#b4bdd4"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#eef1f9"/><stop offset="1" stop-color="#97a1bd"/></linearGradient>
+<linearGradient id="cspitze"><stop offset="0" stop-color="#8f99b5"/><stop offset=".45" stop-color="#f3f5fb"/><stop offset="1" stop-color="#6d7692"/></linearGradient>
+</defs></svg>
+<button id="cally" aria-label="Cally, Sprachassistent öffnen" aria-haspopup="dialog"><svg viewBox="0 0 150 222" aria-hidden="true">
+<path d="M70 66L22 46Q16 43 16 36V10Q16 2 25 4L62 14Q70 17 70 26Z" fill="#d63ad0"/>
+<path d="M80 66L128 46Q134 43 134 36V10Q134 2 125 4L88 14Q80 17 80 26Z" fill="#d63ad0"/>
+<path d="M26 14L60 23M26 26L60 36M124 14L90 23M124 26L90 36" stroke="#f39af0" stroke-width="4" stroke-linecap="round"/>
+<path d="M75 4Q87 8 87 20V60L75 72L63 60V20Q63 8 75 4Z" fill="#8a2fb0"/>
+<path d="M65 58H85V86H65Z" fill="#5a33b8"/>
+<path d="M67 176H83L77 218Q75 222 73 218Z" fill="url(#cspitze)"/>
+<path d="M75 76C104 76 114 92 114 116C114 146 100 168 88 182Q84 186 75 186Q66 186 62 182C50 168 36 146 36 116C36 92 46 76 75 76Z" fill="url(#cmetall)"/>
+<path d="M50 160Q75 170 100 160M56 169Q75 177 94 169M62 178Q75 183 88 178" fill="none" stroke="#7d87a5" stroke-width="3.5" stroke-linecap="round"/>
+<ellipse cx="47" cy="129" rx="7" ry="4.5" fill="#f08be6"/><ellipse cx="103" cy="129" rx="7" ry="4.5" fill="#f08be6"/>
+<g class="c-auge"><ellipse cx="60" cy="112" rx="7" ry="10" fill="#10142b"/><circle cx="62.5" cy="108" r="2.8" fill="#fff"/></g>
+<g class="c-auge"><ellipse cx="90" cy="112" rx="7" ry="10" fill="#10142b"/><circle cx="92.5" cy="108" r="2.8" fill="#fff"/></g>
+<path class="cmund1" d="M58 129Q75 149 92 129" fill="none" stroke="#10142b" stroke-width="5" stroke-linecap="round"/>
+<g class="cmund2"><path d="M58 128H92Q90 149 75 149Q60 149 58 128Z" fill="#10142b"/><path d="M66 144Q75 136 84 144Q80 149 75 149Q70 149 66 144Z" fill="#f06aa8"/></g>
+<path class="cwelle" d="M22 98Q14 114 22 130M8 90Q-4 114 8 138M128 98Q136 114 128 130M142 90Q154 114 142 138"/>
+</svg></button>
+<section id="cfenster" role="dialog" aria-labelledby="cname" hidden>
+<div class="ckopf"><div class="cfigur"></div><div><h2 id="cname">Cally</h2><p id="cstatus" role="status"></p></div><button id="czu">Schließen</button></div>
+<div class="cinhalt"><p id="cgehoert"></p><p id="cantwort" aria-live="polite"></p>
+<h3>Sag zum Beispiel</h3><ul><li>„Dart 2 war Triple 20“</li><li>„20 statt 5“</li><li>„Nächster Spieler“</li><li>„Wie viel Rest habe ich?“</li></ul>
+<form id="ctippen" hidden><input id="csatz" aria-label="Was soll Cally tun?" autocomplete="off"><button class="haupt">Senden</button></form><button class="haupt" id="csprechen"></button></div></section>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
@@ -2351,6 +2435,82 @@ function schritt(){let weiter=false;for(const l of Object.values(laeufe)){l.e.te
  laeuft=weiter;if(weiter)requestAnimationFrame(schritt)}
 function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={name,t:performance.now()};
  const e=el('span',name||'–'),alt=performance.now()-geworfen[i].t;if(name&&alt<600){e.className='neu';e.style.animationDelay=-alt+'ms'}return e}
+/* Cally, der Sprachassistent: hoert einen Satz, versteht ihn hier auf der Seite und fuehrt ihn aus */
+$('cfenster').querySelector('.cfigur').innerHTML=$('cally').innerHTML;
+const CZAHL={null:0,eins:1,zwei:2,zwo:2,drei:3,vier:4,'fünf':5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,'zwölf':12,dreizehn:13,vierzehn:14,'fünfzehn':15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19,zwanzig:20,'fünfundzwanzig':25,'fünfzig':50};
+const feldname=n=>n=='0'?'daneben':n=='25'?'Single Bull':n.replace('T','Triple ').replace('D','Doppel ');
+/* darts: Namen der Darts aus der letzten Aufnahme. Ergebnis: {art, i, feld} oder {frage} */
+function verstehen(satz,darts){let t=' '+satz.toLowerCase().replace(/['’]/g,'').replace(/[^a-zäöüß0-9]+/g,' ')+' ';
+ if(/rückgängig|zurücknehmen|(letzten? (dart|wurf|pfeil)).*(zurück|lösch|entfern|weg )/.test(t))return{art:'zurueck'};
+ if(/nächste\\S* (spieler|aufnahme)|^ weiter $/.test(t))return{art:'weiter'};
+ if(/ wie ?viel | rest | brauche | checkout | finish /.test(t))return{art:'rest'};
+ t=t.replace(/ (tri[pb]+\\S*?|treble|dreifach\\S*?)(?=\\d| |null|eins|zw|drei|vier|fünf|sech|sieb|acht|neun|zehn|elf|bull)/g,' triple ').replace(/ (doppel|double|dabbel|zweifach)(t?e[rsn]?)?(?=\\S)/g,' doppel ').replace(/ (doppel|double|dabbel|zweifach)(t?e[rsn]?)? /g,' doppel ')
+  .replace(/ t ?(?=\\d)/g,' triple ').replace(/ d ?(?=\\d)/g,' doppel ').replace(/ (einfach|single|halb|klein|grün)(t?e[rsn]?)? /g,' single ')
+  .replace(/ bull ?s?( ?ey?e?s?)? /g,' bull ').replace(/ (daneben|vorbei|verfehlt|fehlwurf|niete|nicht getroffen|kein treffer|rausgefallen|abgeprallt) /g,' 0 ')
+  .replace(/[a-zäöü]+/g,w=>w in CZAHL?CZAHL[w]:w).replace(/ (dart|darts|pfeil|wurf) ([123])(\\d\\d) /,' $1 $2 $3 ').replace(/ +/g,' ');
+ /* Welcher Dart? */
+ let i=null,mehrere=false;const nimm=n=>{if(i!=null&&i!=n)mehrere=true;i=n;return'  '};
+ t=t.replace(/ (?:dart|darts|darth|dad|pfeil|wurf)(?: nummer| nr)? ([123])(?= )/g,(_,n)=>nimm(n-1)).replace(/ ([123]) (?:dart|pfeil|wurf)(?= )/g,(_,n)=>nimm(n-1))
+  .replace(/ (erste|zweite|dritte)[rsn]?(?= )/g,(_,n)=>nimm(['erste','zweite','dritte'].indexOf(n))).replace(/ letzte[rsn]?(?= )/g,()=>nimm(darts.length-1)).replace(/ +/g,' ');
+ if(mehrere)return{frage:'Bitte sag mir immer nur einen Dart auf einmal.'};
+ /* Welches Feld? Was hinter "statt" oder "nicht" steht, ist das alte */
+ const neu=[],alt=[];let weg=false,falsch=false;
+ for(const m of t.matchAll(/ (statt|anstatt|nicht|keine?)(?= )|(?: (triple|doppel|single))?(?: (?:die|der|das|ein|eine|feld))? (bull|\\d+)(?= )/g)){if(m[1]){weg=true;continue}
+  const r=m[2],z=m[3],n=+z;let f;
+  if(z=='bull'||n==25||n==50)f=r=='triple'||r=='single'&&n==50?null:z!='bull'&&n==25&&r!='doppel'||r=='single'?'25':'Bull';
+  else f=n>20?null:!n?'0':(r=='triple'?'T':r=='doppel'?'D':'')+n;
+  if(!f)falsch=true;else(weg?alt:neu).push(f);weg=false}
+ if(falsch)return{frage:'Dieses Feld gibt es auf der Scheibe nicht. Sag es bitte noch einmal.'};
+ if(neu.length>1)return{frage:'Ich habe mehrere Felder gehört. Bitte sag mir nur das richtige.'};
+ if(!neu.length)return i!=null||alt.length?{frage:`Welches Feld hat ${i!=null&&i>=0?`Dart ${i+1}`:'der Dart'} getroffen? Sag zum Beispiel: „Dart ${i>0?i+1:1} war Triple 20“.`}:null;
+ /* Eine Zahl irgendwo in einem fremden Satz ist noch keine Korrektur */
+ if(i==null&&!alt.length&&!/ war | ist | wars | fehlt | vergessen | nicht erkannt | korrig/.test(t)&&/[a-zäöüß]/.test(t.replace(/ (triple|doppel|single|bull|bitte|cally|ja|nein|ein|eine|die|der|das)(?= )/g,'')))return null;
+ if(i==null&&/ fehlt | vergessen | nicht erkannt /.test(t))i=darts.length;
+ if(i==null&&alt.length){const p=darts.flatMap((d,k)=>d==alt[0]?[k]:[]);if(p.length!=1)return{frage:p.length?`${feldname(alt[0])} steht dort mehrmals. Welcher Dart war es, 1, 2 oder 3?`:`${feldname(alt[0])} steht gerade nicht da. Sag mir, welcher Dart es war.`};i=p[0]}
+ return{art:'ansage',i:i==null?Math.max(0,darts.length-1):i,feld:neu[0]}}
+function feldmitte(f){if(f=='0')return[0,200];if(f=='Bull')return[0,0];if(f=='25')return[0,-11];return pol(Z.indexOf(+f.replace(/[TD]/,''))*18,f[0]=='T'?103:f[0]=='D'?166:135).map(Number)}
+async function callyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.name):[];let b=null;
+ for(const s of saetze){const v=verstehen(s,darts);if(v&&(!b||b.frage&&v.art))b={...v,satz:s};if(b&&b.art)break}
+ const satz=b?b.satz:saetze[0];if(!b)return callySagt(satz,'Das habe ich nicht verstanden. Sag zum Beispiel: „Dart 2 war Triple 20“.');
+ if(b.frage)return callySagt(satz,b.frage);
+ if(!S||!S.spieler)return callySagt(satz,'Gerade läuft kein Spiel.');
+ const p=S.spieler[S.dran];
+ if(b.art=='rest')return callySagt(satz,S.training?`${S.training.gross}: ${p.rest}.`:S.sieger!=null?`${S.spieler[S.sieger].name} hat gewonnen.`:`${p.name} hat noch ${p.rest} Rest.${S.finish&&S.finish.length?` Der Weg: ${S.finish.map(feldname).join(', ')}.`:''}`);
+ if(b.art=='ansage'){const wem=l&&l.spieler!=S.dran?` von ${S.spieler[l.spieler].name}`:'';
+  if(!l&&b.i)return callySagt(satz,'In diesem Leg steckt noch kein Dart.');
+  if(b.i>darts.length)return callySagt(satz,`Dart ${b.i+1} gibt es noch nicht. Bisher ${darts.length==1?'ist es einer':`sind es ${darts.length}`}.`);
+  if(darts[b.i]==b.feld)return callySagt(satz,`Dart ${b.i+1}${wem} steht schon auf ${feldname(b.feld)}.`);
+  b.text=`Dart ${b.i+1}${wem} ist jetzt ${feldname(b.feld)}${darts[b.i]?` statt ${feldname(darts[b.i])}`:''}.`}
+ const[x,y]=b.feld?feldmitte(b.feld):[];let f='';
+ try{const r=await api('aktion',{typ:b.art,i:b.i,x,y});if(!r.ok)f=(await r.json()).fehler||'Das hat nicht geklappt.'}catch(e){f='EasyDarts antwortet nicht. Läuft das Programm noch?'}
+ if(!f)wahl=null;callySagt(satz,f||b.text||(b.art=='weiter'?'Alles klar, weiter geht’s.':'Der letzte Dart ist zurückgenommen.'),!f)}
+let hoerer=null,cwecker=0;
+function callyZustand(z,status){const f=$('cfenster');f.className=z;$('cstatus').textContent=status;$('csprechen').textContent=z=='hoert'?'Zuhören beenden':'Noch einmal sprechen'}
+function callySagt(satz,antwort,fertig){if($('cfenster').hidden)return;$('cgehoert').textContent=satz?`„${satz}“`:'';$('cantwort').textContent=antwort;callyZustand('spricht',fertig?'Erledigt':'Cally antwortet');
+ /* Hat alles geklappt, macht Cally die Sicht auf die Scheibe von selbst wieder frei */
+ clearTimeout(cwecker);const ende=()=>{clearTimeout(cwecker);if($('cfenster').className!='spricht')return;callyZustand('ruhe',fertig?'Erledigt':'Bereit');if(fertig)cwecker=setTimeout(callyZu,4000)};
+ cwecker=setTimeout(ende,2000+antwort.length*90);
+ if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(antwort);u.lang='de-DE';const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')=='de-DE');if(v)u.voice=v;u.onend=ende;speechSynthesis.speak(u)}}
+function callyTippen(grund){$('ctippen').hidden=false;$('csprechen').hidden=true;callyZustand('ruhe','Bereit');$('cantwort').textContent=grund;$('csatz').focus()}
+async function callyHoeren(){clearTimeout(cwecker);if(window.speechSynthesis)speechSynthesis.cancel();
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;$('cgehoert').textContent='';
+ if(!SR||!isSecureContext)return callyTippen(SR?'Das Mikrofon geht nur über eine https-Adresse oder direkt am PC. Schreib mir, was ich tun soll.':'Dieser Browser kann keine Sprache erkennen. Schreib mir, was ich tun soll.');
+ if(hoerer)hoerer.abort();const h=hoerer=new SR();h.lang='de-DE';h.interimResults=true;h.maxAlternatives=5;let gehoert=null,fehler='';
+ $('cantwort').textContent='Was kann ich für dich tun?';callyZustand('hoert','Ich höre zu …');
+ h.onresult=e=>{if(h!=hoerer)return;const r=e.results[e.results.length-1];gehoert=[...r].map(a=>a.transcript.trim()).filter(Boolean);if(gehoert[0])$('cgehoert').textContent=`„${gehoert[0]}“`};
+ h.onerror=e=>fehler=e.error;
+ h.onend=()=>{if(h!=hoerer)return;hoerer=null;if(gehoert&&gehoert.length)return callyTun(gehoert);
+  if(fehler=='not-allowed'||fehler=='service-not-allowed'||fehler=='audio-capture')return callyTippen(fehler=='audio-capture'?'Ich finde kein Mikrofon. Schreib mir, was ich tun soll.':'Das Mikrofon ist gesperrt. Erlaube es in den Browser-Einstellungen oder schreib mir, was ich tun soll.');
+  callyZustand('ruhe','Bereit');$('cantwort').textContent=fehler=='network'?'Die Spracherkennung ist gerade nicht erreichbar. Versuch es bitte noch einmal.':'Ich habe nichts gehört. Versuch es bitte noch einmal.'};
+ /* Kann der Browser Deutsch schon ohne Internet, bleibt das Gesprochene auf dem Geraet */
+ if(SR.available)try{h.processLocally=await SR.available({langs:['de-DE'],processLocally:true})=='available'}catch(e){}
+ if(h==hoerer)try{h.start()}catch(e){h.onend()}}
+function callyZu(){clearTimeout(cwecker);const h=hoerer;hoerer=null;if(h)try{h.abort()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();
+ const fokus=$('cfenster').contains(document.activeElement);$('cfenster').hidden=true;$('cally').hidden=false;if(fokus)$('cally').focus({preventScroll:true})}
+$('cally').onclick=()=>{$('cfenster').hidden=false;$('cally').hidden=true;$('ctippen').hidden=true;$('csprechen').hidden=false;$('czu').focus();callyHoeren()};
+$('czu').onclick=callyZu;$('cfenster').onkeydown=e=>{if(e.key=='Escape')callyZu()};
+$('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():callyHoeren();
+$('ctippen').onsubmit=e=>{e.preventDefault();const s=$('csatz').value.trim();$('csatz').value='';if(s)callyTun([s])};
 /* Checkout neben dem Namen; das naechste Feld leuchtet auf der Scheibe */
 let wege={},zielAlt='';
 function zielfeld(n,ganz){if(!n)return'';if(n=='Bull')return `<circle r="${ganz?15.9:6.35}"/>`;if(n=='25')return'<circle r="15.9"/>';
