@@ -64,6 +64,10 @@ with sync_playwright() as p:
     def felder(s):
         return [x.split("\n")[0] for x in s.locator("#aufnahme button").all_inner_texts()]
 
+    def adresse_handy(s):
+        return s.evaluate("""GAST?new URL('ferngast.html'+location.search+'#'+localStorage.easydartsGastSchluessel,location.href).href
+            :S.kamera.adresse""")
+
     class Scheibe:
         """Kuenstliche Kamera einer Anzeige s; k ist die Kameraseite."""
         def __init__(self, s, k):
@@ -102,6 +106,16 @@ with sync_playwright() as p:
         s.wait_for_selector("#hier.still", state="attached")
         return r
 
+    def handy_scannt(s):
+        """QR-Code scannen, Kamera ausrichten: danach zeigt das Handy das Menue, die Kamera laeuft unsichtbar weiter."""
+        warten("QR-Code", lambda: (s.get_attribute("#kqr", "src") or "").startswith("blob:"))
+        k = b.new_context(**p.devices["Pixel 7"])
+        k.add_init_script(KAMERA)
+        h = seite(k, adresse_handy(s))
+        r = Scheibe(s, h.wait_for_selector("#hier iframe", timeout=30000).content_frame())
+        h.wait_for_selector("#hier.still", state="attached")
+        return h, r
+
     def fertig():
         if fehler:
             sys.exit("Fehler auf der Seite: " + "; ".join(fehler))
@@ -133,12 +147,13 @@ with sync_playwright() as p:
         s.click("#los")
         s.wait_for_selector("#aufnahme")
         warten("Spiel beim Freund", lambda: "Flo ist dran" in gast.locator("#hinweis").inner_text())
-        flo, max_ = kamera_hier(s), kamera_hier(gast)
+        flo, (handy, max_) = kamera_hier(s), handy_scannt(gast)
         flo.werfen()
         warten("Freund sieht die Darts", lambda: felder(gast) == felder(s))
         flo.ziehen("Max")
         max_.werfen()
         warten("Gastgeber sieht die Darts", lambda: felder(gast) == felder(s))
+        warten("Handy des Freundes sieht die Darts", lambda: felder(handy) == felder(s))
         if ordner := os.environ.get("BILDER"):
             s.screenshot(path=f"{ordner}/online-gastgeber.png")
             gast.screenshot(path=f"{ordner}/online-freund.png")
@@ -160,14 +175,18 @@ with sync_playwright() as p:
         print("Online-Runde laeuft, auch nach dem Neuladen")
         sys.exit()
 
-    s.click("a[href='#offline']")
-    s.locator("#namen input").first.fill("Anna")
-    s.click("#los")
+    handy = s
+    if HANDY:                                          # nach dem Ausrichten waehlt das Handy das Spiel aus
+        handy, scheibe = handy_scannt(s)
+        handy.wait_for_selector("#modi")
+        if ordner := os.environ.get("BILDER"):
+            handy.screenshot(path=f"{ordner}/handy-menue.png")
+    handy.click("a[href='#offline']")
+    handy.locator("#namen input").first.fill("Anna")
+    handy.click("#los")
     s.wait_for_selector("#aufnahme")
-    if HANDY:
-        warten("QR-Code", lambda: s.evaluate("S.kamera.adresse") and (s.get_attribute("#kqr", "src") or "").startswith("blob:"))
-        scheibe = Scheibe(s, seite(neuer_browser(400, 800), s.evaluate("S.kamera.adresse")))
-    else:
+    handy.wait_for_selector("#aufnahme")
+    if not HANDY:
         scheibe = kamera_hier(s)
     scheibe.werfen()
     if ordner := os.environ.get("BILDER"):
@@ -181,5 +200,6 @@ with sync_playwright() as p:
     warten("Spielstand nach dem Neuladen", lambda: rest in s.locator("#spieler").inner_text())
     if HANDY:                                          # das Handy findet die Anzeige von selbst wieder
         warten("Handy wieder verbunden", lambda: s.locator("#cam").is_visible())
+        warten("Handy zeigt den Spielstand", lambda: handy.evaluate("S.spieler[0].rest") == s.evaluate("S.spieler[0].rest"))
     fertig()
     print("Webversion laeuft, Spielstand bleibt nach dem Neuladen erhalten")

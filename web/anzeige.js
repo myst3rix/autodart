@@ -1,9 +1,8 @@
 /* Ersetzt fuer die Live-Ansicht den Webserver auf dem PC. gast.html ist dieselbe Seite fuer den eingeladenen Freund:
-   Er wertet seine eigene Kamera aus, der Spielstand liegt beim Gastgeber */
-window.EasyDarts=(()=>{
- const GAST=/\/gast(\.html)?$/.test(location.pathname),gastgeber=GAST?Leitung(location.hash.slice(1)):null;
- const offen=new Map(),echt=window.fetch.bind(window),$=i=>document.getElementById(i),text=b=>new TextDecoder().decode(b),bytes=j=>new TextEncoder().encode(JSON.stringify(j));
- let nr=0,arbeiter=null,letzter=null,strom=null,link='';
+   Er wertet seine eigene Kamera aus, der Spielstand liegt beim Gastgeber.
+   fern.html und ferngast.html sind dieselben Seiten auf dem Handy, das den QR-Code gescannt hat: Kamera und Fernbedienung.
+   Dort rechnet nichts, alles geht an die Anzeige */
+function ladeseite(){
  /* Ladescreen: Die Scheibe fuellt sich Feld fuer Feld mit dem Fortschritt. Ohne Fortschritt laeuft ein Licht herum */
  const box=document.createElement('div');box.id='laden';
  const ecke=(g,r)=>{const w=g*Math.PI/180;return`${(r*Math.sin(w)).toFixed(1)} ${(-r*Math.cos(w)).toFixed(1)}`};
@@ -19,6 +18,34 @@ window.EasyDarts=(()=>{
  function ladescreen(){sage('Wird geladen','balken');fortschritt();const uhr=setInterval(()=>{if(box.className!='balken'){clearInterval(uhr);return}
   if(geladen<1)zeiger=Math.max(zeiger,geladen*.85);else{zeiger=Math.max(zeiger,.85)+(.99-Math.max(zeiger,.85))*.04;sage('Gleich geht’s los','balken')}fortschritt()},100)}
  function fertigGeladen(){if(!box.isConnected||box.className=='weg')return;if(box.className=='balken'){zeiger=1;fortschritt()}box.className='weg';setTimeout(()=>{if(box.className=='weg')box.remove()},450)}
+ return{sage,ladescreen,fertigGeladen,laden:f=>{geladen=f}}}
+/* Handy am QR-Code: Der Schluessel aus der Adresse wird gemerkt, denn die Startseite braucht das # fuer ihre Ansichten */
+function fernbedienung(){const{sage,fertigGeladen}=ladeseite();let id=location.hash.slice(1);
+ try{if(/^easydarts-/.test(id))sessionStorage.easydartsFernId=localStorage.easydartsFernId=id;else id=sessionStorage.easydartsFernId||localStorage.easydartsFernId||''}catch(e){}
+ if(location.hash.startsWith('#easydarts-'))history.replaceState(null,'',location.pathname+location.search+'#kamera');
+ if(!id){addEventListener('DOMContentLoaded',()=>sage('Scanne den QR-Code auf der Anzeige.'));return{}}
+ const leitung=Leitung(id),echt=window.fetch.bind(window);let da=false;
+ const antwort=(b,status=200,typ='application/json')=>new Response(b,{status,headers:{'Content-Type':typ}});
+ async function stand(nr){const r=await leitung('eigenes/stand?nr='+nr);if(r.status!=200)throw new Error('kein Stand');
+  if(!da){da=true;fertigGeladen()}return JSON.parse(new TextDecoder().decode(r.bytes))}
+ window.fetch=async(a,o={})=>{if(typeof a!='string'||!/^(api\/|stand\?)/.test(a))return echt(a,o);
+  if(a.startsWith('stand?')){const j=await stand(a.split('=')[1]);return antwort(JSON.stringify({...j.stand,nr:j.nr}))}
+  const r=await leitung(a,await alsBytes(o.body));return antwort(r.bytes,r.status,r.typ||undefined)};
+ window.EventSource=class{constructor(){(async()=>{let nr=-1;for(;;){try{const j=await stand(nr);if(j.nr!=nr){nr=j.nr;this.onmessage({data:JSON.stringify(j.stand)})}}
+  catch(e){if(da&&this.onerror)this.onerror(e);await new Promise(r=>setTimeout(r,1000))}}})()}};
+ async function bild(img,weg,koerper){if(img.laedt)return;img.laedt=true;
+  try{const r=await leitung(weg,koerper);if(r.status==200){const alt=img.src;img.src=URL.createObjectURL(new Blob([r.bytes],{type:r.typ}));if(alt.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(alt),1000)}}catch(e){}
+  finally{img.laedt=false}}
+ addEventListener('DOMContentLoaded',()=>{if(!da)sage('Verbinde mit der Anzeige','kreist');
+  setTimeout(()=>{if(!da)sage('Noch keine Verbindung. Ist EasyDarts auf dem anderen Gerät offen? Es wird weiter versucht.')},20000)});
+ return{kamera:leitung,bild,qr:(img,ziel)=>bild(img,'qr.svg',new TextEncoder().encode(ziel))}}
+window.EasyDarts=(()=>{
+ const FERN=/\/fern(gast)?(\.html)?$/.test(location.pathname),GAST=/\/(fern)?gast(\.html)?$/.test(location.pathname);
+ if(FERN)return fernbedienung();
+ const gastgeber=GAST?Leitung(location.hash.slice(1)):null;
+ const offen=new Map(),echt=window.fetch.bind(window),$=i=>document.getElementById(i),text=b=>new TextDecoder().decode(b),bytes=j=>new TextEncoder().encode(JSON.stringify(j));
+ let nr=0,arbeiter=null,letzter=null,strom=null,link='';
+ const{sage,ladescreen,fertigGeladen,laden}=ladeseite();
  const anfrage=(weg,koerper,vomFreund)=>new Promise((ok,nein)=>{if(!arbeiter)return nein(new Error('nicht gestartet'));offen.set(++nr,ok);arbeiter.postMessage({nr,weg,koerper,vomFreund})});
  const antwort=r=>new Response(r.bytes,{status:r.status,headers:{'Content-Type':r.typ||'application/json'}});
 
@@ -55,14 +82,23 @@ window.EasyDarts=(()=>{
   if(GAST)setTimeout(()=>{if(!ersterStand)sage('Noch keine Verbindung zu deinem Freund. Ist EasyDarts bei ihm offen und der Link noch aktuell? Es wird weiter versucht.')},20000);
   arbeiter=new Worker('arbeiter.js',{type:'module',name:GAST?'gast':'anzeige'});
   arbeiter.onerror=()=>sage('EasyDarts ließ sich nicht starten. Bitte einen aktuellen Browser verwenden (Chrome, Edge, Firefox oder Safari).');
-  arbeiter.onmessage=({data:d})=>{if(d.geladen!=null)geladen=d.geladen;else if(d.stand){letzter=d.stand;liefern()}else if(d.fehler)sage('EasyDarts ließ sich nicht starten. Bitte die Seite neu laden. ('+d.fehler.slice(-200)+')');
+  arbeiter.onmessage=({data:d})=>{if(d.geladen!=null)laden(d.geladen);else if(d.stand){letzter=d.stand;liefern()}else if(d.fehler)sage('EasyDarts ließ sich nicht starten. Bitte die Seite neu laden. ('+d.fehler.slice(-200)+')');
    else{const f=offen.get(d.nr);offen.delete(d.nr);f&&f(d)}};
   koppeln()}
+ /* Das gekoppelte Handy bedient das Spiel mit. Es bekommt genau den Stand, den diese Seite zeigt */
+ let fernStand='',fernNr=Date.now();
+ async function vomHandy(weg,b){
+  if(weg.startsWith('eigenes/stand?nr=')){const nr=+weg.split('=')[1];
+   for(let i=0;i<50;i++){if(typeof S!='undefined'&&S){const s=JSON.stringify(S);if(s!=fernStand){fernStand=s;fernNr++}if(fernNr!=nr)break}await new Promise(r=>setTimeout(r,200))}
+   return fernStand?{status:200,bytes:bytes({nr:fernNr,stand:JSON.parse(fernStand)})}:{status:503,bytes:bytes(null)}}
+  if(weg=='qr.svg'||weg=='bild.jpg')return anfrage(weg,b);
+  if(/^api\/(spiel|aktion|online|menue|beitreten)$/.test(weg)){const r=await window.fetch(weg,{method:'POST',body:b});return{status:r.status,typ:'application/json',bytes:await alsBytes(await r.blob())}}
+  return{status:404,bytes:bytes(null)}}
  /* Handy als Kamera: Der Schluessel im QR-Code bleibt gleich, damit das Handy nach dem Neuladen wieder findet */
  function koppeln(){const fach=GAST?'easydartsGastSchluessel':'easydartsSchluessel';let id;try{id=localStorage[fach]}catch(e){}
   if(!id){id='easydarts-'+[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');try{localStorage[fach]=id}catch(e){}}
-  const ziel=new URL('kamera.html'+location.search+'#'+id,location.href).href,hinweis=t=>{$('scan').textContent=t};
-  Gegenstelle(id,(weg,b)=>/^api\/(bild|erkennen|kalibrieren|leer)(\?|$)/.test(weg)?kamera(weg,b):null,
+  const ziel=new URL((GAST?'ferngast':'fern')+'.html'+location.search+'#'+id,location.href).href,hinweis=t=>{$('scan').textContent=t};
+  Gegenstelle(id,(weg,b)=>/^api\/(bild|erkennen|kalibrieren|leer)(\?|$)/.test(weg)?kamera(weg,b):vomHandy(weg,b),
    ()=>{link=ziel;hinweis('Mit dem Handy scannen, am besten im gleichen WLAN.');liefern();qr($('kqr'),ziel)},
    ()=>hinweis('Das Handy lässt sich gerade nicht verbinden, neuer Versuch läuft. Die Kamera auf diesem Gerät geht trotzdem.'))}
  addEventListener('DOMContentLoaded',()=>{

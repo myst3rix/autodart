@@ -99,7 +99,10 @@ def bauen(ziel):
         ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')"),
         ("$('oqr').src='qr.svg?online&'+Date.now()", "EasyDarts.qr($('oqr'),o.link)"))
     (ziel / "index.html").write_text(live, "utf-8")
-    (ziel / "gast.html").write_text(ersetzen(live, ("const GAST=false", "const GAST=true")), "utf-8")
+    gast = ersetzen(live, ("const GAST=false", "const GAST=true"))
+    (ziel / "gast.html").write_text(gast, "utf-8")
+    (ziel / "fern.html").write_text(live, "utf-8")             # fuer das Handy, das den QR-Code scannt
+    (ziel / "ferngast.html").write_text(gast, "utf-8")
     (ziel / "kamera.html").write_text(ersetzen(
         A.KAMERA, skripte("kamera"),
         ("PC nicht erreichbar. Läuft das Programm noch?", "Die Anzeige antwortet nicht. Ist EasyDarts dort noch offen?"),
