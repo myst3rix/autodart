@@ -4,4 +4,3 @@
 #laden g{opacity:.13;transition:opacity .35s}#laden g.an{opacity:1}#laden.weg{opacity:0;pointer-events:none}
 #laden:not(.balken) b,#laden.meldung svg{display:none}#laden.kreist g{animation:kreist 1.6s linear infinite;animation-delay:calc(var(--i)*.08s - 1.6s)}
 @keyframes kreist{0%{opacity:1}60%,100%{opacity:.13}}@media(prefers-reduced-motion:reduce){#laden,#laden g{transition:none}#laden.kreist g{animation:none;opacity:.6}}
-#adr{font-size:14px}

@@ -189,8 +189,8 @@ with sync_playwright() as p:
     s.click("#los")
     s.wait_for_selector("#aufnahme")
     if HANDY:
-        warten("QR-Code", lambda: s.locator("#adr").inner_text() and (s.get_attribute("#kqr", "src") or "").startswith("blob:"))
-        scheibe = Scheibe(s, seite(neuer_browser(400, 800), s.locator("#adr").inner_text()))
+        warten("QR-Code", lambda: s.evaluate("S.kamera.adresse") and (s.get_attribute("#kqr", "src") or "").startswith("blob:"))
+        scheibe = Scheibe(s, seite(neuer_browser(400, 800), s.evaluate("S.kamera.adresse")))
     else:
         scheibe = kamera_hier(s)
     scheibe.werfen()

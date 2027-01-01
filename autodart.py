@@ -2412,7 +2412,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <div id="matchkamera"><div id="kamerabox"><h2>Kamera</h2>
 <div id="koppeln"><img src="qr.svg" alt="QR-Code für die Kameraseite"><div><p id="scan">Mit dem Handy scannen (gleiches WLAN).</p>
 <button id="hierkamera" class="haupt" hidden>Kamera dieses Geräts einrichten</button>
-<p id="adr"></p><p id="warnung" style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
+<p id="warnung" style="color:var(--matt)">Die Zertifikatswarnung ist normal: „Erweitert“ und dann trotzdem öffnen.</p></div></div>
 <img id="cam" alt="Livebild der Kamera" hidden>
 <div id="kknoepfe" class="knoepfe" hidden><button id="keinst">Kamera einstellen</button><button id="kaus">Kamera ausschalten</button></div></div></div>
 </section></main>
@@ -2554,7 +2554,7 @@ $('beitritt').onsubmit=async e=>{e.preventDefault();const n=$('gastname').value.
 function empfang(){const da=!!S.freund,w=S.wartet;$('empfang').hidden=da&&!w;$('beitritt').hidden=da;$('warten').hidden=!da;
  $('warten').textContent=`Du bist dabei, ${S.freund}. Richte schon deine Kamera ein. Gleich startet das Spiel.`;
  $('spielfeld').hidden=$('tafel').hidden=!da||w;$('match').hidden=!da;$('board').classList.toggle('weg',w);return da&&!w}
-if(GAST){for(const i of['zumenue','adr','warnung'])$(i).hidden=true;
+if(GAST){for(const i of['zumenue','warnung'])$(i).hidden=true;
  $('scan').textContent='Mit dem Handy scannen, das auf deine Scheibe schaut.';
  try{$('gastname').value=localStorage.autodartName||''}catch(e){}}
 /* Kamera dieses Geraets: einmal einrichten, danach laeuft die Kameraseite unsichtbar im selben Fenster weiter.
@@ -2593,7 +2593,7 @@ async function wachHalten(an){if(document.hidden||!navigator.wakeLock||an==!!wac
  if(!an){wach.release();wach=null;return}
  wach={release(){}};try{const w=wach=await navigator.wakeLock.request('screen');w.onrelease=()=>{if(wach==w)wach=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(S)wachHalten(S.kamera.an)});
-function kameraZeigen(){const k=S.kamera;wachHalten(k.an);$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';$('adr').textContent=k.adresse||'';
+function kameraZeigen(){const k=S.kamera;wachHalten(k.an);$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';
  $('koppeln').hidden=k.an||!!kam;$('cam').hidden=!k.an;$('kknoepfe').hidden=!kam}
 const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
 /* Zahlen laufen zum neuen Wert, auch wenn die Anzeige zwischendurch neu aufgebaut wird */
