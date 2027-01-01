@@ -57,8 +57,12 @@ Unten rechts sitzt Cally, ein Dartpfeil mit lächelndem Gesicht. Anklicken, dann
   schon gezogen sind, bis der nächste Spieler wirft. Hat die Kamera den dritten Dart übersehen, lässt er sich so nachtragen.
 - „Nächster Spieler“, „Letzten Dart zurücknehmen“, „Wie viel Rest habe ich?“
 
-Cally antwortet laut und schließt sich danach von selbst. Das Zuhören übernimmt der Browser, und nur solange Cally offen ist.
-Je nach Browser wird das Gesprochene dafür an dessen Anbieter geschickt. Kann der Browser keine Sprache erkennen oder
+Auf „Hey Cally“ reagiert er auch ohne Klick, wenn du das in seinem Fenster einmal einschaltest: „Hey Cally, Dart 2 war
+Triple 20“, oder nach „Hey Cally“ den Ton abwarten und dann sprechen. Das gilt je Gerät. Das Mikrofon bleibt dann an, solange
+EasyDarts zu sehen ist, in einem verdeckten Tab pausiert es. Das gekoppelte Handy hört nie dauernd zu, damit nicht zwei antworten.
+
+Cally antwortet laut und schließt sich danach von selbst. Das Zuhören übernimmt der Browser, und nur solange Cally offen ist oder „Hey Cally“
+eingeschaltet ist. Je nach Browser wird das Gesprochene dafür an dessen Anbieter geschickt. Kann der Browser keine Sprache erkennen oder
 ist das Mikrofon gesperrt, lässt sich der Satz eintippen.
 
 ## Startseite und Modi

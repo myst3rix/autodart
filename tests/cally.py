@@ -16,8 +16,9 @@ from playwright.sync_api import sync_playwright
 
 PROGRAMM = Path(__file__).resolve().parents[1] / "autodart.py"
 ADRESSE = "http://localhost:8000/"
-OHR = """window.SpeechRecognition=class{start(){setTimeout(()=>{if(window.satz==='gesperrt')this.onerror({error:'not-allowed'});
- else if(window.satz)this.onresult({results:[window.satz.map(t=>({transcript:t}))]});this.onend()},30)}stop(){}abort(){}}"""
+OHR = """window.gestartet=0;window.SpeechRecognition=class{start(){if(this.continuous){window.lauscher=this;window.gestartet++;setTimeout(()=>this.onstart(),5);return}
+ setTimeout(()=>{if(window.satz==='gesperrt')this.onerror({error:'not-allowed'});
+ else if(window.satz)this.onresult({results:[window.satz.map(t=>({transcript:t}))]});this.onend()},30)}stop(){}abort(){if(window.lauscher==this)window.lauscher=null}}"""
 
 # Satz, Darts der Aufnahme, erwartet: (Dart ab 0, Feld), Name der Aktion oder "?" fuer eine Rueckfrage
 D = ["20", "5", "1"]
@@ -47,6 +48,62 @@ SAETZE = [
 def post(weg, daten):
     a = urllib.request.Request(ADRESSE + "api/" + weg, json.dumps(daten).encode(), {"Content-Type": "application/json"})
     urllib.request.urlopen(a, timeout=5).read()
+
+
+def hey_cally(s, stand, spiel, wurf):
+    def hoeren(satz, final=True, nr=0):
+        """Der Dauerlauscher bekommt einen Satz; nr: der wievielte seit seinem Start."""
+        s.evaluate("""([t,f,n])=>{const l=lauscher;l.r=l.r||[];l.r[n]=Object.assign([{transcript:t}],{isFinal:f});l.onresult({resultIndex:n,results:l.r})}""",
+                   [satz, final, nr])
+    offen = lambda: s.locator("#cfenster").is_visible()
+    lauscht = lambda: s.wait_for_function("window.lauscher&&document.getElementById('cmarke').hidden==false", timeout=15000)
+    antwort = lambda t: s.wait_for_function("t=>document.getElementById('cantwort').textContent.includes(t)", arg=t, timeout=15000)
+
+    spiel()
+    wurf((0, -135), (0, -135))
+    s.wait_for_timeout(500)
+    assert not s.evaluate("window.gestartet"), "lauscht ohne Erlaubnis"
+    s.evaluate("window.satz=null")
+    s.click("#cally")
+    s.check("#cimmer")
+    s.click("#czu")
+    lauscht()
+    for satz in ("Was für ein Wurf", "Dart 2 war Triple 20", "Hey Kollege", "Kelly wirft", "Alle hey"):
+        hoeren(satz)
+        assert not offen(), satz
+    for name in ("Hey Cally", "hey Kelly", "Hey, Kali!", "Hi Carly", "heykelly", "Hallo Callie", "na gut, hey Cali"):
+        assert s.evaluate("t=>WACHWORT.test(t)", name), name
+    hoeren("hey Kelly", False, 5)                                      # erst nur der Name, dann der ganze Satz
+    assert offen()
+    hoeren("Hey Kelly, Dart 2 war Triple 20", True, 5)
+    antwort("Dart 2 ist jetzt Triple 20 statt 20.")
+    stand(0, None, "20 T20", 421, 501)
+    s.wait_for_selector("#cfenster", state="hidden", timeout=15000)
+    lauscht()
+    hoeren("Hey Cally")                                                # Pause nach dem Namen
+    hoeren("Dart 1 war 5", True, 1)
+    antwort("Dart 1 ist jetzt 5 statt 20.")
+    s.click("#czu")
+    lauscht()
+    wurf((0, -103))
+    s.evaluate("window.satz=['Dart 2']")                               # Rueckfrage: Cally hoert von selbst wieder zu
+    hoeren("Hey Cally, 19 statt Triple 20")
+    antwort("steht dort mehrmals")
+    antwort("Dart 2 ist jetzt 19 statt Triple 20.")
+    stand(0, None, "5 19 T20", 417, 501)
+    s.click("#czu")
+    lauscht()
+    vorher = s.evaluate("gestartet")
+    s.evaluate("lauscher.onend()")                                     # der Browser beendet das Zuhoeren
+    s.wait_for_function("n=>gestartet>n", arg=vorher)
+    s.reload()                                                         # bleibt nach dem Neuladen eingeschaltet
+    lauscht()
+    s.evaluate("sessionStorage.easydartsFern=1")                       # das gekoppelte Handy antwortet nicht auch noch
+    s.reload()
+    s.wait_for_function("typeof S!='undefined'&&S")
+    s.wait_for_timeout(500)
+    assert not s.evaluate("window.gestartet") and not s.evaluate("!document.getElementById('cimmerzeile').hidden")
+    print("Hey Cally weckt, fragt nach und bleibt am Handy still")
 
 
 def laufen(s):
@@ -116,6 +173,7 @@ def laufen(s):
     stand(1, 0, "T20 T20 Bull", 0, 170)
     s.wait_for_selector("#cfenster", state="hidden", timeout=15000)    # schliesst sich nach getaner Arbeit
     print("Tippen geht, Fenster schließt sich von selbst")
+    hey_cally(s, stand, spiel, wurf)
 
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:     # Kopie, damit der Spielstand unberuehrt bleibt
@@ -131,7 +189,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:     # Kopie, 
                 time.sleep(.5)
         with sync_playwright() as pw:
             b = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
-            s = b.new_page()
+            s = b.new_context(permissions=["microphone"]).new_page()
             fehler = []
             s.on("pageerror", lambda e: fehler.append(str(e)))
             s.add_init_script(OHR)
