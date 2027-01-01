@@ -36,17 +36,6 @@ zeigt dann zu dir und du siehst Rest und Darts groß am Handy. „Ausrichten“ 
 Sekunden richtet sich die Kamera von selbst aus, sobald die Scheibe frei zu sehen ist. Frontkameras sind oft unschärfer
 als die Rückkamera. Stell das Handy dafür näher an die Scheibe.
 
-## Mit dem Finger korrigieren
-
-Hat die Kamera ein falsches Feld erkannt? Bevor du die Darts ziehst:
-
-1. Zeig etwa eine Sekunde lang auf den Dart oder halte ihn hinten fest, bis die Anzeige ihn hervorhebt.
-2. Zeig dann auf das richtige Feld, am besten mit der Fingerspitze an der Scheibe. Das Feld leuchtet in der Anzeige auf.
-   Bleib gut eine Sekunde darauf, dann ist der Dart korrigiert.
-
-Knapp außerhalb der Scheibe zählt als Fehlwurf. Zeigst du auf kein Feld, verfällt die Auswahl nach zwölf Sekunden.
-Antippen in der Anzeige geht weiterhin.
-
 ## Average
 
 Die Anzeige zeigt für jeden Spieler den Average (Punkte je drei Darts) über das ganze Spiel, ab dem zweiten Leg darunter
@@ -114,8 +103,6 @@ Jede Änderung kommt als Pull Request und wird auf GitHub automatisch getestet. 
 
 `py tests/simulation.py 35 0` prüft die Erkennung mit künstlichen Bildern (Winkel seitlich, Winkel hoch).
 Mit `py tests/simulation.py 35 0 85 2` wackelt die Kamera zusätzlich um etwa 2 Pixel je Wurf.
-
-`py tests/zeigen.py 35 0` korrigiert steckende Darts mit einer künstlichen Hand.
 
 `py tests/online.py` spielt eine Online-Runde mit zwei künstlichen Kameras, ohne echten Tunnel.
 
