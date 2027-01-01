@@ -67,14 +67,7 @@ window.EasyDarts=(()=>{
   Gegenstelle(id,(weg,b)=>/^api\/(bild|erkennen|kalibrieren|leer)(\?|$)/.test(weg)?kamera(weg,b):null,
    ()=>{link=ziel;hinweis('Mit dem Handy scannen, am besten im gleichen WLAN.');liefern();qr($('kqr'),ziel)},
    ()=>hinweis('Das Handy lässt sich gerade nicht verbinden, neuer Versuch läuft. Die Kamera auf diesem Gerät geht trotzdem.'))}
- /* Kamera auf demselben Geraet: gross zum Ausrichten, danach klein in der Ecke */
- function kameraHier(){let k=$('hier');if(k){k.className='';return}
-  k=document.createElement('div');k.id='hier';const f=document.createElement('iframe');f.src='kamera.html';f.allow='camera; screen-wake-lock';f.title='Kamera';
-  const l=document.createElement('div'),klein=document.createElement('button'),zu=document.createElement('button');klein.textContent='Zum Spielstand';zu.textContent='Kamera ausschalten';
-  klein.className='haupt';klein.onclick=()=>k.className='klein';zu.onclick=()=>k.remove();l.append(klein,zu);
-  const gross=document.createElement('button');gross.className='gross';gross.setAttribute('aria-label','Kamera groß zeigen');gross.onclick=()=>k.className='';
-  k.append(l,f,gross);document.body.append(k)}
- addEventListener('DOMContentLoaded',()=>{const h=$('hierkamera');h.hidden=false;h.onclick=e=>{e.preventDefault();kameraHier()};
+ addEventListener('DOMContentLoaded',()=>{
   /* Zwei offene Fenster wuerden sich gegenseitig die Spielstaende ueberschreiben */
   if(GAST||!navigator.locks)return starten();
   navigator.locks.request('easydarts',{ifAvailable:true},s=>{if(s){starten();return new Promise(()=>{})}

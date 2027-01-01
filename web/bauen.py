@@ -95,7 +95,7 @@ def bauen(ziel):
     live = ersetzen(
         A.LIVE, skripte("anzeige"), ("</head>", '<link rel="stylesheet" href="stil.css"></head>'),
         ('<img src="qr.svg" ', '<img id="kqr" '), ("Mit dem Handy scannen (gleiches WLAN).", "Das Handy wird vorbereitet ..."),
-        ('href="kamera" target=', 'href="kamera.html" target='),
+        ("f.src='kamera'", "f.src='kamera.html'"),
         ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')"),
         ("$('oqr').src='qr.svg?online&'+Date.now()", "EasyDarts.qr($('oqr'),o.link)"))
     (ziel / "index.html").write_text(live, "utf-8")

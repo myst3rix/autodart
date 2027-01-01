@@ -1,6 +1,6 @@
-"""Anzeige und Webcam in zwei Tabs eines echten Browsers. Waehrend des Spiels ist der Kamera-Tab verdeckt.
+"""Webcam einmal auf der Startseite einrichten, danach laeuft sie unsichtbar mit, auch in einem verdeckten Tab.
 
-python tests/tabs.py [web]     web: Webversion aus _site (vorher python web/bauen.py), sonst das Programm.
+python tests/webcam.py [web]     web: Webversion aus _site (vorher python web/bauen.py), sonst das Programm.
 Braucht Chrome oder Chromium (CHROMIUM: Pfad), ohne Bildschirm auch xvfb-run. Die Webcam ist eine Videodatei, deren
 Bild hier ausgetauscht wird. Playwright haelt alle Tabs fuer sichtbar, deshalb wird der Browser direkt gesteuert."""
 import asyncio
@@ -36,7 +36,7 @@ class Leise(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def filmen(datei, darts):
+def filmen(datei, darts, cam=cam):
     """Tauscht das Bild der Webcam aus (y4m: fester Kopf, dann das Bild in YUV)."""
     img = cv2.imdecode(np.frombuffer(S.szene(cam, darts, rng), np.uint8), cv2.IMREAD_COLOR)
     kopf = f"YUV4MPEG2 W{S.W} H{S.H} F15:1 Ip A1:1 C420\nFRAME\n".encode()
@@ -63,9 +63,6 @@ class Tab:
     async def klick(self, i):
         await self.js(f"document.getElementById('{i}').click()")
 
-    async def nach_vorne(self):
-        await self.netz.get(f"http://127.0.0.1:{CDP}/json/activate/{self.id}")
-
     async def bis(self, was, ausdruck, sekunden=30):
         ende = time.time() + sekunden
         while time.time() < ende:
@@ -80,61 +77,76 @@ async def tabs(netz):
         return [z for z in await r.json() if z["type"] == "page"]
 
 
-async def spielen(netz, video):
+async def spielen(netz, video, neustart):
     for _ in range(60):
         try:
-            anzeige = Tab(netz, (await tabs(netz))[0])
+            tab = Tab(netz, (await tabs(netz))[0])
             break
         except (aiohttp.ClientError, IndexError):
             await asyncio.sleep(.5)
-    await anzeige.bis("Startseite", "typeof S!='undefined'&&S&&!document.getElementById('laden')", 90)
-    await anzeige.js("location.hash='offline'")
-    await anzeige.bis("Offline Modus", "document.querySelector('#namen input')")
-    await anzeige.klick("los")
-    await anzeige.bis("Spiel", "document.querySelector('#aufnahme button')")
-
-    await anzeige.klick("kameratab")
-    for _ in range(50):
-        neu = [z for z in await tabs(netz) if z["id"] != anzeige.id and "/kamera" in z["url"]]
-        if neu:
-            break
-        await asyncio.sleep(.2)
-    else:
-        sys.exit("Der Kamera-Tab hat sich nicht geoeffnet")
-    kamera = Tab(netz, neu[0])
-    await kamera.bis("Kameraseite", "document.readyState=='complete'&&typeof PC!='undefined'")
-    print("Knopf:", await kamera.text("an"))
-    await kamera.klick("an")
-    await kamera.bis("Scheibe finden", "!$('passt').hidden&&!$('passt').disabled")
-    await kamera.klick("passt")
-    await kamera.bis("Ausrichten", "modus=='lauf'&&$('text').textContent=='Bereit'")
-    if await kamera.js("$('tabhinweis').hidden"):
-        sys.exit("Der Hinweis zum Tabwechsel fehlt")
-
-    await anzeige.nach_vorne()
-    await kamera.bis("Kamera-Tab verdeckt", "document.hidden")
+    fenster = "document.querySelector('#hier iframe').contentWindow"
+    kamera = lambda x: f"(document.querySelector('#hier iframe')?{fenster}.eval({json.dumps(x)}):null)"
+    still, gross = "document.querySelector('#hier.still')", "document.querySelector('#hier:not(.still)')"
+    laeuft = f"{still}&&{kamera('modus')}=='lauf'&&S.kamera.an&&S.kamera.status=='bereit'"
     felder = "[...document.querySelectorAll('#aufnahme button')].map(e=>e.innerText.split('\\n')[0])"
-    darts, soll = [], []
-    for ring, zahl in (("T", 20), ("", 5), ("D", 11)):
-        x, y = A.polar(A.ZAHLEN.index(zahl) * 18, {"T": 103, "D": 166, "": 135}[ring])
-        darts.append({**S.dart(rd), "x": x, "y": y})
-        soll.append(f"{ring}{zahl}")
-        filmen(video, darts)
-        t = time.time()
-        await anzeige.bis(f"Dart {soll[-1]}", f"{felder}[{len(soll) - 1}]!='–'")
-        print(f"{soll[-1]} nach {time.time() - t:.1f} s")
-    ist = await anzeige.js(felder)
-    if ist != soll:
-        sys.exit(f"Geworfen {soll}, erkannt {ist}")
-    filmen(video, [])
-    await anzeige.bis("Darts gezogen", "$('hinweis').innerText.includes('Spieler 2 ist dran')")
 
-    await anzeige.js("setTimeout(()=>location.reload(),50)")       # die Kamera findet die Anzeige wieder
-    await asyncio.sleep(1)
-    await anzeige.bis("Kamera nach dem Neuladen", "typeof S!='undefined'&&S&&S.kamera.an", 90)
-    if not await kamera.js("document.hidden&&modus=='lauf'"):
-        sys.exit("Der Kamera-Tab lief nicht verdeckt weiter")
-    print("Zwei Tabs laufen, der Kamera-Tab auch verdeckt")
+    async def werfen(wurf):
+        darts, soll = [], []
+        for ring, zahl in wurf:
+            x, y = A.polar(A.ZAHLEN.index(zahl) * 18, {"T": 103, "D": 166, "": 135}[ring])
+            darts.append({**S.dart(rd), "x": x, "y": y})
+            soll.append(f"{ring}{zahl}")
+            filmen(video, darts)
+            t = time.time()
+            await tab.bis(f"Dart {soll[-1]}", f"{felder}[{len(soll) - 1}]!='–'")
+            print(f"{soll[-1]} nach {time.time() - t:.1f} s")
+        if (ist := (await tab.js(felder))[:len(soll)]) != soll:
+            sys.exit(f"Geworfen {soll}, erkannt {ist}")
+        filmen(video, [])
+        await tab.bis("Darts gezogen", f"{felder}.every(x=>x=='–')")
+
+    bereit = "typeof S!='undefined'&&S&&!document.getElementById('laden')"
+    await tab.bis("Startseite", bereit, 90)
+    if await tab.js("!!document.querySelector('#hier')"):
+        sys.exit("Die Kamera darf beim ersten Mal nicht von selbst starten")
+    await tab.klick("hierkamera")
+    await tab.bis("Kameraseite", f"{fenster}.document.readyState=='complete'&&{kamera('!!uhr')}")
+    await tab.js(kamera("$('an').click()"))
+    await tab.bis("Scheibe finden", kamera("!$('passt').hidden&&!$('passt').disabled"))
+    await tab.js(kamera("$('passt').click()"))
+    await tab.bis("Fenster schliesst sich nach dem Ausrichten", laeuft)
+    print("Eingerichtet")
+
+    await tab.js("location.hash='offline'")
+    await tab.bis("Offline Modus", "document.querySelector('#namen input')")
+    await tab.klick("los")
+    await tab.bis("Spiel", "document.querySelector('#aufnahme button')")
+    await netz.put(f"http://127.0.0.1:{CDP}/json/new?about:blank")
+    await tab.bis("Tab verdeckt", "document.hidden")
+    await werfen((("T", 20), ("", 5), ("D", 11)))
+
+    await tab.js("window.alt=1;setTimeout(()=>location.reload(),50)")
+    await tab.bis("Neu geladen", f"!window.alt&&{bereit}", 90)
+    await tab.bis("Ausrichtung nach dem Neuladen", laeuft)
+    await werfen((("", 20), ("T", 19)))
+    print("Nach dem Neuladen geht es ohne neues Ausrichten weiter")
+
+    if neustart:
+        neustart()
+        await tab.bis("Ausrichtung nach dem Neustart", laeuft + "&&!document.getElementById('kstat').textContent.includes('getrennt')", 40)
+        await werfen((("D", 16),))
+        print("Nach dem Neustart auch")
+    filmen(video, [], S.kamera(35, 0, 1400))                 # Kamera umgestellt: nicht raten, sondern nachfragen
+    if neustart:
+        neustart()
+    else:
+        await tab.js("window.alt=1;setTimeout(()=>location.reload(),50)")
+        await tab.bis("Neu geladen", f"!window.alt&&{bereit}", 90)
+    await tab.bis("Nachfrage bei verstellter Kamera", f"{gross}&&{kamera('modus')}=='suche'", 60)
+    await tab.klick("hierzu")
+    if await tab.js("!!document.querySelector('#hier')||JSON.parse(localStorage.easydartsKamera).an"):
+        sys.exit("Ausschalten wirkt nicht")
+    print("Verstellte Kamera bemerkt, Ausschalten geht")
 
 
 async def main():
@@ -150,8 +162,9 @@ async def main():
             adresse = f"http://localhost:{server.server_port}/"
         else:                          # Kopie, damit Spielstand und Ausrichtung unberuehrt bleiben
             shutil.copy(WURZEL / "autodart.py", ordner)
-            laufend.append(subprocess.Popen([sys.executable, str(ordner / "autodart.py"), "--kern", "--kein-update",
-                                             "--kein-browser"], stdout=subprocess.DEVNULL, **gruppe))
+            programm = lambda: subprocess.Popen([sys.executable, str(ordner / "autodart.py"), "--kern", "--kein-update",
+                                                 "--kein-browser"], stdout=subprocess.DEVNULL, **gruppe)
+            laufend.append(programm())
             adresse = f"http://localhost:{A.HTTP_PORT}/"
         try:
             async with aiohttp.ClientSession() as netz:
@@ -170,7 +183,12 @@ async def main():
                      "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                      f"--use-file-for-fake-video-capture={video}", *(["--no-sandbox"] if sys.platform == "linux" else []),
                      adresse], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **gruppe))
-                await spielen(netz, video)
+
+                def neustart():
+                    laufend[0].terminate()
+                    laufend[0].wait()
+                    laufend[0] = programm()
+                await spielen(netz, video, None if WEB else neustart)
         finally:
             for p in laufend:
                 if os.name == "nt":

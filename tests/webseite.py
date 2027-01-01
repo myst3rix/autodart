@@ -121,7 +121,7 @@ with sync_playwright() as p:
     def kamera_hier(s):
         s.click("#hierkamera")
         r = Scheibe(s, s.wait_for_selector("#hier iframe").content_frame())
-        s.click("text=Zum Spielstand")
+        s.wait_for_selector("#hier.still", state="attached")
         return r
 
     def fertig():

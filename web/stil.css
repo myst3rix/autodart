@@ -4,10 +4,4 @@
 #laden g{opacity:.13;transition:opacity .35s}#laden g.an{opacity:1}#laden.weg{opacity:0;pointer-events:none}
 #laden:not(.balken) b,#laden.meldung svg{display:none}#laden.kreist g{animation:kreist 1.6s linear infinite;animation-delay:calc(var(--i)*.08s - 1.6s)}
 @keyframes kreist{0%{opacity:1}60%,100%{opacity:.13}}@media(prefers-reduced-motion:reduce){#laden,#laden g{transition:none}#laden.kreist g{animation:none;opacity:.6}}
-#hier{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:var(--grund)}
-#hier>div{display:flex;gap:10px;flex-wrap:wrap;padding:10px 12px}#hier iframe{flex:1;width:100%;border:0}#hier .gross{display:none}
-#hier.klein{inset:auto 12px 12px auto;width:168px;height:126px;border:2px solid var(--linie);border-radius:8px;overflow:hidden}
-#hier.klein>div{display:none}#hier.klein iframe{flex:none;width:504px;height:378px;transform:scale(.333);transform-origin:0 0}
-#hier.klein .gross{display:block;position:absolute;inset:0;width:100%;height:100%;opacity:0}
 #adr{font-size:14px}
-body:has(#hier) #kamerabox{display:none}
