@@ -143,12 +143,15 @@ async def runde():
             await max_.ziehen()
             s = await stand()
             assert s["dran"] == 0 and s["spieler"][1]["rest"] == 414, s
+            await max_.post("aktion", {"typ": "ansage", "i": 0, "x": 0, "y": -103})     # Cally: auch nach dem Ziehen
+            assert (await stand())["spieler"][1]["rest"] == 414
             await max_.post("aktion", {"typ": "zurueck"})   # eigenen letzten Dart, noch erlaubt
             s = await stand()
             assert s["dran"] == 1 and s["spieler"][1]["rest"] == 428, s
             await max_.post("aktion", {"typ": "weiter"})
             await flo.post("aktion", {"typ": "wurf", "x": 0, "y": 0})
             await max_.post("aktion", {"typ": "zurueck"}, 403)
+            await max_.post("aktion", {"typ": "ansage", "i": 0, "x": 0, "y": -103}, 403)
             await max_.post("aktion", {"typ": "leg"})        # Leg laeuft noch: passiert nichts
             assert len(A.spiel.legs) == 2
             # Bilder vom Freund bleiben nicht liegen: nur Flos drei Wuerfe

@@ -45,6 +45,18 @@ leuchtet auf der Scheibe.
 Der Rest bleibt während der Aufnahme stehen, klein darunter steht „danach 441“. Sobald du die Darts ziehst, zählt er
 herunter.
 
+## Cally, der Sprachassistent
+
+Unten rechts sitzt Cally, ein Dartpfeil mit lächelndem Gesicht. Anklicken, dann einen Satz sagen:
+
+- „Dart 2 war Triple 20“, „20 statt 5“, „Dart 3 ging daneben“: korrigiert einen Wurf. Das geht auch noch, wenn die Darts
+  schon gezogen sind, bis der nächste Spieler wirft. Hat die Kamera den dritten Dart übersehen, lässt er sich so nachtragen.
+- „Nächster Spieler“, „Letzten Dart zurücknehmen“, „Wie viel Rest habe ich?“
+
+Cally antwortet laut und schließt sich danach von selbst. Das Zuhören übernimmt der Browser, und nur solange Cally offen ist.
+Je nach Browser wird das Gesprochene dafür an dessen Anbieter geschickt. Kann der Browser keine Sprache erkennen oder
+ist das Mikrofon gesperrt, lässt sich der Satz eintippen.
+
 ## Startseite und Modi
 
 Beim Öffnen wählst du auf der Startseite, was du spielen willst. Über „Menü“ kommst du aus jedem Spiel dorthin zurück,

@@ -1,0 +1,143 @@
+"""Cally, der Sprachassistent: versteht er die Saetze, und stimmt danach der Spielstand?
+
+python tests/cally.py     Braucht playwright. CHROMIUM: Pfad zu einem vorhandenen Browser.
+Die Spracherkennung des Browsers ist hier nachgebaut, sie "hoert" die Saetze aus dem Test."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+PROGRAMM = Path(__file__).resolve().parents[1] / "autodart.py"
+ADRESSE = "http://localhost:8000/"
+OHR = """window.SpeechRecognition=class{start(){setTimeout(()=>{if(window.satz==='gesperrt')this.onerror({error:'not-allowed'});
+ else if(window.satz)this.onresult({results:[window.satz.map(t=>({transcript:t}))]});this.onend()},30)}stop(){}abort(){}}"""
+
+# Satz, Darts der Aufnahme, erwartet: (Dart ab 0, Feld), Name der Aktion oder "?" fuer eine Rueckfrage
+D = ["20", "5", "1"]
+SAETZE = [
+    ("Dart 2 war Triple 20", D, (1, "T20")), ("Dart zwei war eine Triple zwanzig", D, (1, "T20")),
+    ("Der zweite Dart war Doppel 16.", D, (1, "D16")), ("Der 3. Dart war die 19", D, (2, "19")),
+    ("Dart 1 ist T20", D, (0, "T20")), ("Dart 1 war eine einfache 20", D, (0, "20")),
+    ("Dart 3 war Doppelzwanzig", D, (2, "D20")), ("Dart drei war dreifach neunzehn", D, (2, "T19")),
+    ("Dart 1 war Trippel 20", D, (0, "T20")), ("Dart 1 war Triplezwanzig", D, (0, "T20")),
+    ("dart 220", D, (1, "20")), ("Dart 2 war Bullseye", D, (1, "Bull")), ("Dart 2 war Bull's Eye", D, (1, "Bull")),
+    ("Dart 2 war Single Bull", D, (1, "25")), ("Dart 2 war die 25", D, (1, "25")), ("Dart 2 war Doppel Bull", D, (1, "Bull")),
+    ("Dart 2 ging daneben", D, (1, "0")), ("Dart 2 war ein Fehlwurf", D, (1, "0")), ("Dart 2 hat nicht getroffen", D, (1, "0")),
+    ("20 statt 5", D, (1, "20")), ("Triple 20 statt 20", D, (0, "T20")), ("Das war nicht die 5, sondern die 20", D, (1, "20")),
+    ("Statt der 1 war es die 18", D, (2, "18")), ("Dart 2 war keine 5 sondern Triple 5", D, (1, "T5")),
+    ("Das war Triple 1", D, (2, "T1")), ("Der letzte Dart war Triple 18", D, (2, "T18")),
+    ("Dart 3 war Triple 20", ["20", "20"], (2, "T20")), ("Triple 20 fehlt", ["20", "20"], (2, "T20")),
+    ("Dart 1 war Doppel eins", D, (0, "D1")), ("Dart 2 war Triple drei", D, (1, "T3")), ("Dart 2 war Doppel 2", D, (1, "D2")),
+    ("20 statt 5", ["5", "5"], "?"), ("20 statt 7", D, "?"), ("Dart 2 war Triple 25", D, "?"), ("Dart 2 war 21", D, "?"),
+    ("Dart 2 war falsch", D, "?"), ("Dart 1 war 20 und Dart 2 war 5", D, "?"), ("Dart 2 war 20 oder 5", D, "?"),
+    ("Nächster Spieler", D, "weiter"), ("Nächster Spieler bitte", D, "weiter"), ("weiter", D, "weiter"),
+    ("Wie viel Rest habe ich?", D, "rest"), ("Wieviel brauche ich noch", D, "rest"),
+    ("Letzten Dart zurücknehmen", D, "zurueck"), ("Lösch den letzten Dart weg", D, "zurueck"),
+    ("Wie wird das Wetter", D, None), ("Hallo Cally", D, None),
+    ("Um 20 Uhr kommt Besuch", D, None), ("Triple 19 bitte", D, (2, "T19"))]
+
+
+def post(weg, daten):
+    a = urllib.request.Request(ADRESSE + "api/" + weg, json.dumps(daten).encode(), {"Content-Type": "application/json"})
+    urllib.request.urlopen(a, timeout=5).read()
+
+
+def laufen(s):
+    def sagen(*satz):
+        if s.locator("#cfenster").is_visible():
+            s.click("#czu")
+        s.evaluate("t=>{window.satz=t}", satz[0] if satz == ("gesperrt",) else list(satz))
+        s.click("#cally")
+        s.wait_for_function("document.getElementById('cfenster').className!='hoert'")
+        time.sleep(.3)
+        return s.locator("#cantwort").inner_text()
+
+    def stand(*soll):
+        ist = tuple(s.evaluate("[S.dran,S.sieger,S.letzte&&S.letzte.darts.map(d=>d.name).join(' '),...S.spieler.map(p=>p.rest)]"))
+        assert ist == soll, (ist, soll)
+
+    def spiel(punkte=501):
+        post("spiel", {"spieler": ["Flo", "Max"], "start": punkte, "doppel_aus": True, "ziel_legs": 0})
+        time.sleep(.3)
+
+    wurf = lambda *orte: [post("aktion", {"typ": "wurf", "x": x, "y": y}) for x, y in orte]
+    spiel()
+    s.goto(ADRESSE + "#spiel")
+    s.wait_for_function("typeof S!='undefined'&&S")
+    for satz, darts, soll in SAETZE:
+        v = s.evaluate("([a,b])=>verstehen(a,b)", [satz, darts])
+        ist = v and ("?" if "frage" in v else (v["i"], v["feld"]) if v["art"] == "ansage" else v["art"])
+        assert ist == soll, (satz, ist, soll)
+    for f in ("20", "T20", "D1", "25", "Bull", "0", "T3", "D16"):      # die gesagte Stelle liegt auch wirklich im Feld
+        assert s.evaluate("n=>api('aktion',{typ:'ansage',i:0,x:feldmitte(n)[0],y:feldmitte(n)[1]}).then(r=>r.ok)", f)
+        time.sleep(.1)
+        assert s.evaluate("S.letzte.darts[0].name") == f
+    print(f"{len(SAETZE)} Sätze verstanden")
+
+    spiel()
+    wurf((0, -135), (0, -135))
+    assert sagen("Dart 2 war Triple 20") == "Dart 2 ist jetzt Triple 20 statt 20."
+    stand(0, None, "20 T20", 421, 501)
+    sagen("Gart 3 quer", "Dart 3 war Triple 20")                       # erst die zweite Deutung ergibt Sinn
+    stand(0, None, "20 T20 T20", 361, 501)
+    sagen("Nächster Spieler")
+    stand(1, None, "20 T20 T20", 361, 501)
+    assert sagen("Dart 1 war Triple 20") == "Dart 1 von Flo ist jetzt Triple 20 statt 20."       # schon gezogen
+    stand(1, None, "T20 T20 T20", 321, 501)
+    assert "501" in sagen("Wie viel Rest habe ich?")
+    assert "nicht verstanden" in sagen("Wie wird das Wetter?")
+    assert "nichts gehört" in sagen()
+    wurf((0, -135))                                                    # jetzt ist der Dart von Max gemeint
+    sagen("Dart 1 war 5")
+    stand(1, None, "5", 321, 496)
+    sagen("Letzten Dart zurücknehmen")
+    stand(1, None, "T20 T20 T20", 321, 501)
+
+    spiel(170)
+    wurf((0, -103), (0, -103), (0, -11))                               # 145, Rest 25: das war doch das Bull
+    sagen("Nächster Spieler")
+    sagen("Dart 3 war Bull")
+    stand(1, 0, "T20 T20 Bull", 0, 170)
+    sagen("Dart 3 war Single Bull")
+    stand(1, None, "T20 T20 25", 25, 170)
+    print("Korrekturen stimmen, auch nach dem Ziehen")
+
+    assert "gesperrt" in sagen("gesperrt")                             # ohne Mikrofon geht es mit Tippen
+    s.fill("#csatz", "Dart 3 war Bull")
+    s.press("#csatz", "Enter")
+    time.sleep(.3)
+    stand(1, 0, "T20 T20 Bull", 0, 170)
+    s.wait_for_selector("#cfenster", state="hidden", timeout=15000)    # schliesst sich nach getaner Arbeit
+    print("Tippen geht, Fenster schließt sich von selbst")
+
+
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:     # Kopie, damit der Spielstand unberuehrt bleibt
+    shutil.copy(PROGRAMM, t)
+    p = subprocess.Popen([sys.executable, str(Path(t) / "autodart.py"), "--kern", "--kein-update", "--kein-browser"],
+                         stdout=subprocess.DEVNULL)
+    try:
+        for _ in range(120):
+            try:
+                urllib.request.urlopen(ADRESSE, timeout=5).read()
+                break
+            except OSError:
+                time.sleep(.5)
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            s = b.new_page()
+            fehler = []
+            s.on("pageerror", lambda e: fehler.append(str(e)))
+            s.add_init_script(OHR)
+            laufen(s)
+            assert not fehler, fehler
+            b.close()
+    finally:
+        p.terminate()
+        p.wait()
