@@ -2140,13 +2140,13 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 #fehler{color:#ff9d9d;margin:0 0 12px}#los{font-size:20px;padding:12px 28px}#olink{width:100%;margin:4px 0 12px}
 @media(max-width:800px){.brett{grid-template-columns:minmax(0,1fr);padding:18px}#deko .brettbild{opacity:.3}}
 /* Darty, der Sprachassistent */
-#darty{position:fixed;right:18px;bottom:14px;z-index:7;width:84px;height:124px;padding:0;min-height:0;border:0;background:none;border-radius:20px}
+#darty{position:fixed;right:18px;bottom:14px;z-index:9;width:84px;height:124px;padding:0;min-height:0;border:0;background:none;border-radius:20px}
 #darty svg,#cfenster svg{display:block;width:100%;height:100%;overflow:visible}
 #darty svg{filter:drop-shadow(0 0 1.5px #0b0d16) drop-shadow(0 6px 10px #0009);transform:rotate(12deg);transition:transform .2s cubic-bezier(.2,.9,.25,1)}
 #darty:hover svg,#darty:focus-visible svg{transform:rotate(0) translateY(-5px)}
 .c-auge{transform-box:fill-box;transform-origin:center;animation:c-blinzeln 5s infinite}
 @keyframes c-blinzeln{0%,95%,100%{transform:none}97.5%{transform:scaleY(.1)}}
-#cfenster{position:fixed;right:18px;bottom:18px;z-index:7;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 36px);overflow:auto;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;box-shadow:0 18px 50px #000b}
+#cfenster{position:fixed;right:18px;bottom:18px;z-index:10;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 36px);overflow:auto;background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;box-shadow:0 18px 50px #000b}
 #cfenster .ckopf{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:14px;align-items:center;padding:16px 16px 14px;background:linear-gradient(115deg,#0000 40%,#7a2fb880 60%,#2b5fd080 78%,#0000),#171926}
 #cfenster .cfigur{height:124px;transform:rotate(12deg)}
 #cfenster h2{margin:0;font-size:28px;line-height:1.1}
@@ -2163,7 +2163,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 #cfenster.hoert #cstatus{font-weight:700}
 #cfenster h3{margin:18px 0 8px;font-size:15px;font-weight:400;color:var(--matt)}
 #cfenster ul{margin:0;padding:0;list-style:none}#ctippen{display:flex;gap:8px;margin-top:18px}#ctippen input{flex:1;min-width:0}
-#csprechen{width:100%;margin-top:18px;font-size:18px}#cimmerzeile{margin-top:14px}#cimmerzeile input{flex:none}#cimmerzeile span{background:none;color:inherit}#cimmerzeile small{display:block;color:var(--matt);font-size:14px;line-height:1.35}
+#csprechen{width:100%;margin-top:18px;font-size:18px}#cimmerzeile{margin-top:8px}#ceinst{margin-top:14px}#ceinst summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--matt)}#ceinst summary::before{content:"›";margin-right:8px;font-size:20px;transition:transform .15s}#ceinst[open] summary::before{transform:rotate(90deg)}#ceinst .f{display:block;margin-bottom:6px;color:var(--matt)}#ceinst .reihe{flex-wrap:nowrap}#cstimme{flex:1;min-width:0}.cregler{display:flex;gap:12px;align-items:center}.cregler input{flex:1;min-width:0;padding:0;margin-left:auto;max-width:230px;accent-color:var(--cyan)}#cimmerzeile input{flex:none}#cimmerzeile span{background:none;color:inherit}#cimmerzeile small{display:block;color:var(--matt);font-size:14px;line-height:1.35}
 #cmarke{position:fixed;z-index:7;right:84px;bottom:22px;padding:4px 12px;min-height:34px;border-radius:17px;background:#171926e6;font-size:14px;white-space:nowrap}#cmarke.an{pointer-events:none}#cmarke::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--matt)}#cmarke.an::before{background:var(--cyan)}
 .hoert .cmund1,.cmund2{display:none}.spricht .cmund1{display:none}.spricht .cmund2{display:block}
 .hoert .cmund1{display:block}
@@ -2245,7 +2245,10 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <div class="cinhalt"><div id="cverlauf" role="log" aria-label="Gespräch mit Darty"></div>
 <div id="cbeispiele"><h3>Sag zum Beispiel</h3><ul><li>„Dart 2 war Triple 20“</li><li>„20 statt 5“</li><li>„Nächster Spieler“</li><li>„Wie viel Rest habe ich?“</li></ul></div>
 <form id="ctippen" hidden><input id="csatz" aria-label="Was soll Darty tun?" autocomplete="off"><button class="haupt">Senden</button></form><button class="haupt" id="csprechen"></button>
-<label class="haken" id="cimmerzeile"><input type="checkbox" id="cimmer"><span>Ohne Klick auf „Hey Darty“ hören<small>Das Mikrofon bleibt dann an, solange EasyDarts zu sehen ist. Je nach Browser geht das Gehörte an dessen Anbieter.</small></span></label></div></section>
+<details id="ceinst"><summary>Stimme und Einstellungen</summary>
+<label class="f" for="cstimme">Stimme</label><div class="reihe"><select id="cstimme"></select><button id="cprobe">Anhören</button></div>
+<label class="cregler">Tempo<input type="range" id="ctempo" min="0.6" max="1.6" step="0.1"></label><label class="cregler">Tonhöhe<input type="range" id="choehe" min="0.6" max="1.6" step="0.1"></label>
+<label class="haken" id="cimmerzeile"><input type="checkbox" id="cimmer"><span>Ohne Klick auf „Hey Darty“ hören<small>Das Mikrofon bleibt dann an, solange EasyDarts zu sehen ist. Je nach Browser geht das Gehörte an dessen Anbieter.</small></span></label></details></div></section>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
@@ -2320,7 +2323,7 @@ $('form').onsubmit=async e=>{e.preventDefault();const a=ansicht,b={spieler:namen
  else Object.assign(b,{start:+gewaehlt('start'),doppel_aus:$('dopp').checked,ziel_legs:+gewaehlt('legs'),ranked:a=='ranked'});
  let f='';try{const r=await api('spiel',b);if(!r.ok)f=(await r.json()).fehler}catch(e){f='EasyDarts antwortet nicht. Läuft das Programm noch?'}
  $('fehler').hidden=!f;$('fehler').textContent=f;if(!f)location.hash='spiel'};
-window.addEventListener('hashchange',ansichtZeigen);
+let ansichtLauf=null;window.addEventListener('hashchange',()=>{ansichtLauf=ansichtZeigen()});
 /* Kulisse der Startseite: ein 9-Darter in Dauerschleife. Alles haengt nur von der Zeit t im Ablauf ab */
 const NEUN=[['T20',-10],['T20',0],['T20',10],['T20',10],['T20',-10],['T20',0],['T20',0],['T19',0],['D12',0]],AUFN=3.5,FLUG=.45,JUBEL=2*AUFN+2.1,ENDE=JUBEL+6.2;
 const PFEIL='<g><path d="M0 0L-.9 11h1.8Z" fill="#dfe4ee"/><path d="M-2.6 11h5.2l.6 5-.4 17-1.5 3h-2.6l-1.5-3-.4-17Z" fill="#aab2c6"/><path d="M-3 16h6M-3.1 20h6.2M-3.1 24h6.2M-3 28h6" stroke="#5b647d"/><path d="M-1.2 36h2.4v11h-2.4Z" fill="#20253c"/><path d="M0 44L-11 55-11 70 0 65 11 70 11 55Z" fill="#d63ad0"/><path d="M0 44L-3.5 56-3.5 72 0 67 3.5 72 3.5 56Z" fill="#8a2fb0"/></g>';
@@ -2481,8 +2484,12 @@ function feldmitte(f){if(f=='0')return[0,200];if(f=='Bull')return[0,0];if(f=='25
 function nachfrage(v,vor){if(!v)return v;if(vor.feld){if(v.frage&&v.i!=null)return{art:'ansage',i:v.i,feld:vor.feld};if(v.geraten&&/^[123]$/.test(v.feld))return{art:'ansage',i:v.feld-1,feld:vor.feld}}
  return v.geraten&&vor.i!=null?{...v,i:vor.i}:v}
 async function dartyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.name):[],vor=crueck||{};let b=null;crueck=null;
+ dartyZustand('denkt','Moment ...');
+ if(vor.ja)for(const s of saetze){const t=cnorm(s);if(/ (nein|nee|nö|nicht|abbrechen|stopp|lieber) /.test(t))return dartySagt(s,'Gut, dann lasse ich es.','weiter');if(/ (ja|jawohl|jo|jep|okay|ok|klar|genau|gerne|mach|sicher) /.test(t)){const[a,art]=await vor.ja();return dartySagt(s,a,art)}}
+ if(vor.feld==null&&vor.i==null)for(const s of saetze){const c=befehl(s,GAST?'spiel':ansicht,cOffen());if(!c)continue;if(c.namen)c.gegen=/(^|\\s)gegen\\s/i.test(s)&&!/(^|\\s)(mit|und)\\s/i.test(s);
+  let a,art;try{[a,art]=await cTun(c,s)}catch(e){console.error(e);a='Das hat leider nicht geklappt.';art='info'}return dartySagt(s,a,art)}
  for(const s of saetze){const v=nachfrage(verstehen(s,darts),vor);if(v&&(!b||b.frage&&v.art))b={...v,satz:s};if(b&&b.art)break}
- const satz=b?b.satz:saetze[0];if(!b)return dartySagt(satz,'Das habe ich nicht verstanden. Sag zum Beispiel: „Dart 2 war Triple 20“.','frage');
+ const satz=b?b.satz:saetze[0];if(!b)return dartySagt(satz,'Das habe ich nicht verstanden. Sag „Hilfe“, dann zeige ich dir Beispiele.','frage');
  if(b.frage){crueck={i:b.i,feld:b.feld};return dartySagt(satz,b.frage,'frage')}
  if(!S||!S.spieler)return dartySagt(satz,'Gerade läuft kein Spiel.');
  const p=S.spieler[S.dran];
@@ -2495,28 +2502,177 @@ async function dartyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.nam
  const[x,y]=b.feld?feldmitte(b.feld):[];let f='';
  try{const r=await api('aktion',{typ:b.art,i:b.i,x,y});if(!r.ok)f=(await r.json()).fehler||'Das hat nicht geklappt.'}catch(e){f='EasyDarts antwortet nicht. Läuft das Programm noch?'}
  if(!f)wahl=null;dartySagt(satz,f||b.text||(b.art=='weiter'?'Alles klar, weiter geht’s.':'Der letzte Dart ist zurückgenommen.'),f?'info':'fertig')}
+/* Darty steuert die App: befehl() versteht den Satz und liefert {tu, ...}, cTun fuehrt ihn aus.
+   Korrekturen ("Dart 2 war ...") versteht verstehen() */
+const CSPIEL={hundertsiebzig:170,dreihunderteins:301,dreihundertundeins:301,'fünfhunderteins':501,'fünfhundertundeins':501,siebenhunderteins:701,siebenhundertundeins:701};
+const cnorm=s=>(' '+s.toLowerCase().replace(/['’]/g,'').replace(/[^a-zäöüß0-9]+/g,' ')+' ').replace(/[a-zäöüß]+/g,w=>w in CSPIEL?CSPIEL[w]:w!='null'&&w in CZAHL?CZAHL[w]:w).replace(/ ([357]) (?:0|null) 1 /g,' $1 01 ').replace(/ ([357]) 01 /g,' $101 ');
+const CKEIN=/^(mit|ohne|und|doppel|single|aus|out|legs?|leg|punkten?|auf|bitte|im|in|spiel|spielen|spielt|start|starte|starten|neues?|offline|online|modus|mode|ranked|training|gegen|dann|first|to|ende|eine?n?|runde|hinzu|hinzufügen|dazu|los|jetzt|noch|einen|spieler|von|bis|der|die|das|darty|sieg|zum|ich|mir|mich)$/i;
+/* Namen stehen hinter "mit", "gegen" oder "Spieler". Das erste fremde Wort beendet die Liste */
+function cNamen(satz){const g=/(?:^|\\s)([^\\s\\d,.!?]+)\\s+gegen\\s+([^\\s\\d,.!?]+)/i.exec(satz);if(g&&!CKEIN.test(g[1])&&!CKEIN.test(g[2]))return[g[1],g[2]].map(x=>x[0].toUpperCase()+x.slice(1));const m=/(?:^|\\s)(?:mit|gegen|zwischen|für|spieler|spielern|spielen)\\s+(?!spielern?\\s|doppel|\\d)(.+)$/i.exec(satz);if(!m)return[];const l=[];
+ for(const teil of m[1].replace(/[.!?]/g,'').split(/\\s*,\\s*|\\s+und\\s+|\\s+gegen\\s+/i)){const w=[];let ende=false;for(const x of teil.split(/\\s+/)){if(CKEIN.test(x)||/\\d/.test(x)||x.toLowerCase() in CZAHL){ende=true;break}w.push(x[0].toUpperCase()+x.slice(1))}
+  if(w.length)l.push(w.join(' ').slice(0,24));if(ende||!w.length)break}
+ return l}
+/* Alles, was sich im Formular eines Spiels einstellen laesst */
+function cWerte(satz,t){const w={};let m;
+ if(m=/ (170|301|501|701) /.exec(t))w.start=+m[1];
+ if(/ ohne doppel | (single|einfach|straight) (out|aus|raus) /.test(t))w.doppel=false;else if(/ mit doppel | (doppel|double) ?(out|aus|raus) /.test(t))w.doppel=true;
+ if(/ ohne ende | endlos | unbegrenzt /.test(t))w.legs=0;else if((m=/ (\\d+) (?:gewinn)?(?:legs?|lex|lacks|läx) /.exec(t))||(m=/ first to (\\d+) /.exec(t)))w.legs=+m[1];
+ if(/ rund um die uhr | around the clock | runde um die uhr /.test(t))w.training='uhr';else if(/ bobs? 27 | bobs? | doppel ?training /.test(t))w.training='bob';else if(/ high ?scores? | scoring /.test(t))w.training='punkte';
+ const n=cNamen(satz);if(n.length)w.namen=n;return w}
+/* wo: ansicht ('' ist die Startseite), kamera: die Einrichtung ist gerade offen */
+function befehl(satz,wo,kamera){const t=cnorm(satz),hat=r=>r.test(t);let m;
+ if(hat(/^ (?:(?:ja|ok|okay|nein|gut|alles klar|super|vielen)? ?(?:danke|dankeschön|tschüss|das wars|schließen|fertig mit dir|auf wiedersehen|bis später)(?: darty)?|(?:gespräch|fenster) (?:beenden|schließen)|schließ das fenster) $/))return{tu:'schluss'};
+ if(hat(/ hilfe | was kannst du | welche befehle | was kann ich sagen /))return{tu:'hilfe'};
+ if(hat(/ (sei|bitte) still | stimme (aus|ausschalten|stumm)| stumm | nicht (mehr )?laut /))return{tu:'stimme',wie:'stumm'};
+ if(hat(/ stimme (an|ein|anschalten|einschalten) | (sprich|rede) wieder | wieder laut /))return{tu:'stimme',wie:'laut'};
+ if(hat(/ andere stimme | nächste stimme | stimme (wechseln|ändern|anpassen) | wechs\\S* (die |deine )?stimme /))return{tu:'stimme',wie:'andere'};
+ if(hat(/ (sprich|rede|sprechen|stimme) /)&&(m=/ (schneller|langsamer|höher|tiefer) /.exec(t)))return{tu:'stimme',wie:m[1]};
+ if(hat(/ (hör|höre|zuhören) .*(nicht mehr|auf|aus|ausschalten) /)&&!hat(/ kamera /))return{tu:'ohr',an:false};
+ if(hat(/ (hör|höre) (immer|wieder|ständig) /))return{tu:'ohr',an:true};
+ /* Kamera */
+ if(kamera){if(hat(/ (raster|das) passt | ausrichten | raster ok /))return{tu:'kknopf',was:'passt'};if(hat(/ (kamera|webcam) (starten|an|einschalten) | (starte|start) /))return{tu:'kknopf',was:'an'};
+  if(hat(/ zahlen | weiterdrehen | drehen /))return{tu:'kknopf',was:'dreh'};if(hat(/ front ?kamera | rückkamera | selbstauslöser /))return{tu:'kknopf',was:'wechsel'};if(hat(/ neu /))return{tu:'kknopf',was:'kal'};if(hat(/ fertig | abbrechen | schließen | zurück /))return{tu:'kknopf',was:'zu'}}
+ if(hat(/ (scheibe|board|brett) (ist |jetzt |wieder )*leer | leere scheibe /))return{tu:'leer'};
+ if(hat(/ (kamera|webcam) /)){if(hat(/ (aus|ausschalten|ausmachen|stoppen|beenden|stopp) /))return{tu:'kamera',wie:'aus'};if(hat(/ (läuft|geht|status|verbunden) /))return{tu:'kamera',wie:'stand'};return{tu:'kamera',wie:'an'}}
+ if(hat(/ animation(en)? /))return{tu:'animation',an:!hat(/ (aus|anhalten|stopp|stoppen|ausschalten|weg) /)};
+ if(hat(/ jubel /))return{tu:'jubel',an:!hat(/ (aus|ohne|stopp|ausschalten|kein|leise) /)};
+ const wurfwort=hat(/ (darts?|pfeil|wurf|würfe|statt|anstatt|sondern) /);
+ if(hat(/ (eintragen|trag|trage|geworfen) /)&&!hat(/ (dart|pfeil|wurf) [123] | spieler /))return{tu:'wurf'};
+ if(wurfwort)return null;
+ /* Auskunft */
+ if(hat(/ wer (ist|wirft|muss) /))return{tu:'info',was:'dran'};if(hat(/ average | schnitt | durchschnitt /))return{tu:'info',was:'average'};
+ if(hat(/ spielstand | wie steht | punktestand | zwischenstand /))return{tu:'info',was:'stand'};if(hat(/ rekorde? /))return{tu:'info',was:'rekord'};
+ if(hat(/ wer .*(platz|führt) | rangliste /)&&!hat(/ spiel(en)? /))return{tu:'info',was:'rangliste'};
+ /* Online */
+ if(hat(/ (verbindung|einladung|online \\S*) (beenden|trennen|abbrechen) | trenne? /))return{tu:'trennen'};
+ if(hat(/ link (kopieren|erstellen) | freund einladen | (lad|lade) .*ein /))return{tu:'gehe',wohin:'online'};
+ /* Spiel */
+ if(hat(/ (nächste\\S*|neues) leg | revanche | noch (ein ?mal|1 ?mal|ne runde|1 runde|eine runde) | nochmal spielen /))return{tu:'leg'};
+ if(hat(/ weiterspielen | weiter spielen | zurück zum spiel | spiel fortsetzen /))return{tu:'weiterspielen'};
+ if(hat(/ (menü|hauptmenü|startseite|startbildschirm) |^ (geh |gehe )?zurück $/))return{tu:'gehe',wohin:''};
+ const form=!!TITEL[wo];
+ if(m=/(?:^|\\s)(?:entferne?|lösche?|ohne)\\s+(?:den\\s+)?(?:spieler\\s+)?([^\\s\\d,.!?]+)|(?:^|\\s)(?:spieler\\s+)?([^\\s\\d,.!?]+)\\s+(?:entfernen|löschen|rauswerfen)/i.exec(satz)){const n=m[1]||m[2];if(!CKEIN.test(n))return{tu:'spielerweg',name:n}}
+ if(m=/(?:^|\\s)(?:füge?\\s+)?(?:noch\\s+)?(?:den\\s+|einen\\s+)?(?:spieler\\s+|neuen\\s+spieler\\s+)?([^\\d,.!?]+?)\\s+(?:hinzu(?:fügen)?|dazu(?:nehmen)?)(?=\\s|[.!?]|$)/i.exec(satz)){const n=m[1].split(/\\s+und\\s+/i).map(x=>x.trim()).filter(x=>x&&!CKEIN.test(x)).map(x=>(x[0].toUpperCase()+x.slice(1)).slice(0,24));if(n.length)return{tu:'spielerdazu',namen:n}}
+ const w=cWerte(satz,t),los=hat(/ (starte?n?|start|spiele?n?|los|neues spiel|beginne?n?|zocken) /)&&!hat(/ modus | mode /)||hat(/ (starten|starte|start|beginnen|los) /);
+ let modus=w.training||hat(/ training\\S* /)?'training':hat(/ (ranked|rankt|renkt|rang|ranglistenspiel|ranking) /)||hat(/ rangliste /)?'ranked':hat(/ online\\S* /)?'online':hat(/ offline\\S* /)?'offline':'';
+ const werte=Object.keys(w).length>0;
+ if(!modus&&los&&!form&&(w.start||w.namen))modus='offline';else if(!modus&&!form&&w.start&&(w.namen||!wo))return{tu:'spiel',modus:'offline',los:!!w.namen,...w};
+ if(modus&&(los&&(werte||hat(/ (starten|starte|start|beginnen|los) /))||werte))return{tu:'spiel',modus,los,...w};
+ if(modus)return{tu:'gehe',wohin:modus};
+ if(form&&(werte||los))return{tu:'spiel',modus:wo,los:los&&!hat(/ spieler /)||los&&!!w.start,...w};
+ if(los&&hat(/ (spiel|spielen|runde) |^ (starten?|los) $/))return{tu:'was'};
+ return null}
+const cWarte=ms=>new Promise(r=>setTimeout(r,ms));
+async function cGehe(wohin){if(location.hash.slice(1)!=wohin){const p=new Promise(r=>addEventListener('hashchange',()=>r(),{once:true}));location.hash=wohin;await p}await ansichtLauf;cBeispiele()}
+const cKlick=i=>{const e=$(i);if(!e||e.disabled||e.closest('[hidden]'))return false;e.click();return true};
+function cSetzen(name,wert){const e=[...$('form').elements].find(x=>x.name==name&&x.value==String(wert));if(e)e.checked=true;return!!e}
+const cOffen=()=>!!kam&&!kam.className,cHier=()=>!S||!S.spieler?'Gerade läuft kein Spiel.':'';
+/* Liefert [Antwort, Art]. Art: fertig = Fenster geht zu, weiter = Darty hoert gleich wieder zu, frage, info */
+async function cTun(b,satz){const nurGastgeber=['Das kann nur dein Gastgeber einstellen.','info'];let f;
+ switch(b.tu){
+ case'schluss':return['Bis gleich!','schluss'];
+ case'hilfe':cBeispiele();$('cbeispiele').hidden=false;return['Unten stehen Beispiele. Ich kann Würfe korrigieren, Spiele starten, das Menü bedienen, die Kamera einrichten und dir den Spielstand sagen.','weiter'];
+ case'ohr':cimmerSetzen(b.an);return[b.an?'Ich höre ab jetzt auf „Hey Darty“.':'Ich höre nicht mehr von selbst zu. Zum Einschalten findest du den Haken unter „Stimme und Einstellungen“.','info'];
+ case'stimme':return cStimmeBefehl(b.wie);
+ case'leer':await api('leer',{});return['Ich lese die leere Scheibe neu ein.','fertig'];
+ case'animation':if(kPause==b.an)$('pause').click();return[b.an?'Die Animation läuft.':'Die Animation ist angehalten.','weiter'];
+ case'jubel':if(b.an&&kPause)$('pause').click();if(!!ton!=b.an)$('ton').click();return[b.an?'Der Jubel ist an.':'Der Jubel ist aus.','weiter'];
+ case'kknopf':{if(b.was=='zu'){$('hierzu').click();return['Alles klar.','weiter']}let d;try{d=kam.querySelector('iframe').contentDocument}catch(e){}const k=d&&d.getElementById(b.was);
+  if(!k||k.hidden||k.disabled)return[b.was=='passt'?'Ich sehe die Scheibe noch nicht ganz. Richte die Kamera auf die ganze Scheibe und sag es dann noch einmal.':'Das geht gerade nicht.','weiter'];k.click();
+  return[{passt:'Gut, ich fixiere die Ausrichtung.',an:'Die Kamera startet. Liegt das Raster auf den Drähten, sag „Raster passt“.',dreh:'Die Zahlen sind ein Feld weitergedreht.',wechsel:'Ich wechsle die Kamera.',kal:'Ich suche die Scheibe neu.'}[b.was],b.was=='passt'?'fertig':'weiter']}
+ case'kamera':if(b.wie=='stand')return[S&&S.kamera.an?'Die Kamera läuft.':'Gerade ist keine Kamera verbunden.','info'];
+  if(b.wie=='aus'){if(!kam)return[S&&S.kamera.an?'Die Kamera läuft auf einem anderen Gerät. Schalte sie bitte dort aus.':'Es läuft keine Kamera.','info'];kamAus();return['Die Kamera ist aus.','fertig']}
+  if(kam){kamZeigen();return['Hier kannst du die Kamera einstellen.','weiter']}if(S&&S.kamera.an)return['Die Kamera läuft auf einem anderen Gerät. Stell sie bitte dort ein.','info'];
+  if(!isSecureContext)return['Die Kamera lässt sich nur direkt am PC oder über den QR-Code einrichten.','info'];kamEinrichten();return['Ich öffne die Kamera. Sag „Kamera starten“ und danach „Raster passt“.','weiter'];
+ case'info':return cInfo(b.was);
+ case'wurf':{const v=verstehen(satz.replace(/eintragen|trage?|geworfen/gi,' ').replace(/(^|\\s)(ich|habe?|hast|hat|ein|noch|wurf|bitte)(?=\\s|$)/gi,' '),[]);if(!v||!v.feld)return['Welches Feld soll ich eintragen? Sag zum Beispiel: „Triple 20 eintragen“.','frage'];if(f=cHier())return[f,'info'];if(S.sieger!=null)return['Das Leg ist schon vorbei.','info'];
+  const[x,y]=feldmitte(v.feld);f=await cApi('aktion',{typ:'wurf',x,y});return f?[f,'info']:[`${v.feld=='0'?'Fehlwurf':feldname(v.feld)} ist eingetragen.`,'fertig']}
+ case'leg':if(f=cHier())return[f,'info'];if(S.sieger==null)return['Das Leg läuft noch.','info'];f=await cApi('aktion',{typ:'leg'});if(!f&&!GAST)await cGehe('spiel');return f?[f,'info']:['Los geht’s!','fertig'];
+ case'trennen':if(GAST)return nurGastgeber;if(['aus','fehler'].includes(S.online.status))return['Es gibt gerade keine Online-Verbindung.','info'];return cFrage('Soll ich die Verbindung zu deinem Freund wirklich beenden?',async()=>{await api('online',{an:false});return['Die Verbindung ist beendet.','weiter']});
+ }
+ if(GAST)return nurGastgeber;
+ switch(b.tu){
+ case'weiterspielen':if(f=cHier())return[f,'info'];await cGehe('spiel');return['Weiter geht’s!','fertig'];
+ case'was':return['Was möchtest du spielen? Sag zum Beispiel: „501 mit Anna und Ben“ oder „Starte Highscore“.','frage'];
+ case'gehe':if(b.wohin=='online'&&['aus','fehler'].includes(S.online.status))api('online',{an:true});await cGehe(b.wohin);
+  return[{'':'Hier ist das Menü. Was möchtest du spielen?',online:verbunden()?'Dein Freund ist verbunden. Sag „Spiel starten“, wenn es losgehen soll.':'Hier ist der Online Modus. Sobald der Link da ist, schick ihn deinem Freund.',offline:'Hier ist der Offline Modus. Wer spielt mit, und wie viele Punkte?',training:'Welches Training? Rund um die Uhr, Doppel-Training oder Highscore?',ranked:'Hier ist der Ranked Mode. Wer spielt gegen wen?'}[b.wohin],'weiter'];
+ case'spielerdazu':case'spielerweg':{if(!TITEL[ansicht])await cGehe('offline');const da=namen().filter(Boolean);
+  if(b.tu=='spielerweg'){const neu=da.filter(n=>n.toLowerCase()!=b.name.toLowerCase());if(neu.length==da.length)return[`${b.name} steht nicht auf der Liste.`,'weiter'];namenZeigen(neu.length?neu:['']);return[neu.length?`Jetzt spielen ${cListe(neu)}.`:'Jetzt ist die Liste leer. Wer spielt mit?','weiter']}
+  const neu=[...da,...b.namen.map(cBekannt).filter(n=>!da.some(x=>x.toLowerCase()==n.toLowerCase()))];if(neu.length>plaetzeFrei())return[`Hier ${plaetzeFrei()==1?'kann nur einer':`können nur ${plaetzeFrei()}`} mitspielen.`,'weiter'];namenZeigen(neu);return[`Jetzt ${neu.length==1?'spielt':'spielen'} ${cListe(neu)}.`,'weiter']}
+ case'spiel':return cSpiel(b)}}
+const cListe=n=>n.length<2?n.join(''):n.slice(0,-1).join(', ')+' und '+n[n.length-1];
+const cBekannt=n=>(M&&M.namen||[]).find(x=>x.toLowerCase()==n.toLowerCase())||n;
+async function cApi(p,b){try{const r=await api(p,b);return r.ok?'':(await r.json()).fehler||'Das hat nicht geklappt.'}catch(e){return'EasyDarts antwortet nicht. Läuft das Programm noch?'}}
+function cFrage(text,tun){crueck={ja:tun};return[text,'frage']}
+async function cSpiel(b){
+ if(ansicht!=b.modus){if(b.modus=='online'&&['aus','fehler'].includes(S.online.status))api('online',{an:true});await cGehe(b.modus)}
+ if(b.legs!=null&&!cSetzen('legs',b.legs))return[b.modus=='ranked'&&!b.legs?'Ranked braucht ein Ziel: 1, 2, 3 oder 5 Legs.':'Möglich sind 1, 2, 3 oder 5 Legs. Wie viele sollen es sein?','frage'];
+ if(b.start)cSetzen('start',b.start);if(b.doppel!=null)$('dopp').checked=b.doppel;if(b.training)cSetzen('training',b.training);
+ if(b.namen){let n=b.namen.map(cBekannt);/* "gegen Max": der bisherige erste Spieler bleibt */const da=namen().filter(Boolean);if(n.length==1&&b.gegen&&da[0]&&plaetzeFrei()>1)n=[da[0],...n];
+  if(n.length>plaetzeFrei())return[`Hier ${plaetzeFrei()==1?'kann nur einer':`können nur ${plaetzeFrei()}`} mitspielen. Wer soll es sein?`,'frage'];namenZeigen(n)}
+ tabelle();const wer=namen(),t=ansicht=='training',was=t?SPIELE[gewaehlt('training')][0]:ansicht=='ranked'?'Ranked':gewaehlt('start');
+ if(!b.los)return[`Eingestellt: ${was}${t||ansicht=='ranked'?'':$('dopp').checked?' mit Doppel aus':' ohne Doppel'}${wer.some(Boolean)?`, ${cListe(wer.filter(Boolean))}`:''}. Sag „Spiel starten“, wenn es losgehen soll.`,'weiter'];
+ if(wer.some(n=>!n))return[t?'Wer trainiert? Sag zum Beispiel: „Mit Anna“.':'Wer spielt mit? Sag zum Beispiel: „Mit Anna und Ben“.','frage'];
+ if($('los').disabled)return['Dein Freund ist noch nicht verbunden. Schick ihm den Link und sag dann „Spiel starten“.','weiter'];
+ const start=async()=>{$('fehler').hidden=true;const vorher=S.spiel;$('form').requestSubmit();for(let i=0;i<50&&$('fehler').hidden&&(S.spiel==vorher||ansicht!='spiel');i++)await cWarte(100);
+  return $('fehler').hidden?[`${was} startet. ${S.spieler[S.dran].name} beginnt.`,'fertig']:[$('fehler').textContent,'weiter']};
+ return S.weiterspielen?cFrage('Es läuft noch ein Spiel. Soll ich es beenden und ein neues starten?',start):start()}
+async function cInfo(was){if(was=='rangliste'||was=='rekord'){if(GAST)return['Das weiß nur dein Gastgeber.','info'];if(!M)try{M=await(await fetch('api/menue')).json()}catch(e){}if(!M)return['Das weiß ich gerade nicht.','info'];
+  if(was=='rangliste'){await cGehe('ranked');const r=M.rangliste;return[r.length?`Auf Platz 1 ist ${r[0].name} mit ${r[0].punkte} Punkten${r[1]?`, dann ${r[1].name} mit ${r[1].punkte}`:''}.`:'Noch hat niemand ein Ranked-Match gespielt.','weiter']}
+  await cGehe('training');return['Hier stehen die Rekorde.','weiter']}
+ const f=cHier();if(f)return[f,'info'];const s=S.spieler,p=s[S.dran];
+ if(was=='dran')return[S.sieger!=null?`${s[S.sieger].name} hat gewonnen.`:`${p.name} ist dran.`,'info'];
+ if(S.training)return[`${S.training.titel}: ${S.training.gross} ${p.rest}, ${S.training.spalte} ${S.training.wert}.`,'info'];
+ if(was=='average')return[s.map(x=>x.average==null?`${x.name} hat noch keinen Average`:`${x.name} hat einen Average von ${komma(x.average)}`).join(', ')+'.','info'];
+ return[s.map(x=>`${x.name} hat ${x.rest} Rest${S.ziel_legs||x.legs?` und ${x.legs} ${x.legs==1?'Leg':'Legs'}`:''}`).join(', ')+'.','info']}
+/* Beispiele passend zu dem, was gerade zu sehen ist */
+function cBeispiele(){const l=cOffen()?['Kamera starten','Raster passt','Abbrechen']:ansicht=='spiel'||GAST?['Dart 2 war Triple 20','20 statt 5','Nächster Spieler','Wie steht es?',...(GAST?[]:['Zurück zum Menü'])]
+  :TITEL[ansicht]?{training:['Starte Highscore','Rund um die Uhr mit Anna'],ranked:['Anna gegen Ben','3 Legs','Spiel starten'],online:['301 ohne Doppel','3 Legs','Spiel starten'],offline:['501 mit Anna und Ben','Ben hinzufügen','Ohne Doppel, 3 Legs','Spiel starten']}[ansicht]
+  :['Starte 501 mit Anna und Ben','Rund um die Uhr starten','Online Modus','Kamera einrichten','Zeig die Rangliste'];
+ $('cbeispiele').querySelector('ul').replaceChildren(...l.map(x=>el('li',`„${x}“`)))}
+/* Stimme: Auswahl, Tempo und Hoehe je Geraet. Natuerlich klingende Stimmen zuerst */
+let cst={name:'',tempo:1,hoehe:1,stumm:false};try{cst={...cst,...JSON.parse(localStorage.easydartsStimme||'{}')}}catch(e){}
+const cgut=v=>/natural|neural|premium|enhanced/i.test(v.name)?2:/google|online|siri/i.test(v.name)?1:0;
+const cStimmen=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang)).sort((a,b)=>cgut(b)-cgut(a)):[];
+const cStimme=()=>{const l=cStimmen();return l.find(v=>v.name==cst.name)||l[0]};
+const cstName=v=>v.name.replace(/^Microsoft /,'').replace(/ - (German|Deutsch).*$/,'').replace(/ Online \\(Natural\\)/,' (natürlich)').replace(/Multilingual/,'');
+function cstZeigen(){const l=cStimmen(),v=cStimme();$('cstimme').replaceChildren(...l.map(x=>new Option(cstName(x),x.name,false,x==v)),new Option('Stumm, nur Text','-',false,cst.stumm));if(!l.length&&!cst.stumm)$('cstimme').prepend(new Option('Keine deutsche Stimme gefunden','',true,true));
+ $('ctempo').value=cst.tempo;$('choehe').value=cst.hoehe;$('cprobe').disabled=cst.stumm||!l.length}
+function cstMerken(neu){Object.assign(cst,neu);try{localStorage.easydartsStimme=JSON.stringify(cst)}catch(e){}cstZeigen()}
+/* Liefert false, wenn nichts zu hoeren sein wird */
+function cSprich(text,ende){if(!window.speechSynthesis)return false;speechSynthesis.cancel();const v=cStimme();if(cst.stumm)return false;
+ const u=new SpeechSynthesisUtterance(text.replace(/[„“]/g,''));u.lang='de-DE';if(v)u.voice=v;u.rate=cst.tempo;u.pitch=cst.hoehe;if(ende)u.onend=ende;speechSynthesis.speak(u);return true}
+function cStimmeBefehl(wie){const l=cStimmen(),grenze=x=>Math.min(1.6,Math.max(.6,Math.round(x*10)/10));
+ if(wie=='stumm'){cstMerken({stumm:true});return['Ich antworte nur noch als Text.','weiter']}if(wie=='laut'){cstMerken({stumm:false});return['Da bin ich wieder.','weiter']}
+ if(wie=='andere'){if(l.length<2)return['Auf diesem Gerät gibt es nur eine deutsche Stimme.','weiter'];const v=l[(l.indexOf(cStimme())+1)%l.length];cstMerken({name:v.name,stumm:false});return['So klinge ich jetzt. Gefällt dir das?','weiter']}
+ cstMerken(wie=='schneller'||wie=='langsamer'?{tempo:grenze(cst.tempo+(wie=='schneller'?.2:-.2))}:{hoehe:grenze(cst.hoehe+(wie=='höher'?.2:-.2))});return['Ist es so besser?','weiter']}
+$('cstimme').onchange=e=>{cstMerken(e.target.value=='-'?{stumm:true}:{name:e.target.value,stumm:false});cProbe()};
+$('ctempo').onchange=e=>{cstMerken({tempo:+e.target.value});cProbe()};$('choehe').onchange=e=>{cstMerken({hoehe:+e.target.value});cProbe()};
+/* Solange Darty zuhoert, keine Probe: er wuerde sich selbst verstehen */
+function cProbe(){if($('cfenster').className!='hoert')cSprich('Hallo, ich bin Darty. So klinge ich.')}$('cprobe').onclick=cProbe;
+if(window.speechSynthesis)try{speechSynthesis.addEventListener('voiceschanged',cstZeigen)}catch(e){}cstZeigen();
 let hoerer=null,cwecker=0,crueck=null,cfrei=false,cversuche=0;
 const SPRACHE=window.SpeechRecognition||window.webkitSpeechRecognition;
 /* Kann der Browser Deutsch schon ohne Internet, bleibt das Gesprochene auf dem Geraet. Erst nachsehen, wenn Darty
    gebraucht wird: Browser ohne Sprachdienst (headless) stuerzen bei dieser Frage ab */
-let clokal=null;const clokalPruefen=async laden=>{clokal=!!clokal;if(SPRACHE&&SPRACHE.available)try{const o={langs:['de-DE'],processLodarty:true},s=await SPRACHE.available(o);clokal=s=='available';
+let clokal=null;const clokalPruefen=async laden=>{clokal=!!clokal;if(SPRACHE&&SPRACHE.available)try{const o={langs:['de-DE'],processLocally:true},s=await SPRACHE.available(o);clokal=s=='available';
  if(laden&&!clokal&&s!='unavailable')SPRACHE.install(o).then(ok=>{clokal=!!ok},()=>{})}catch(e){}};
-function ohr(){const h=new SPRACHE();h.lang='de-DE';h.interimResults=true;h.maxAlternatives=5;if(clokal)h.processLodarty=true;return h}
+function ohr(){const h=new SPRACHE();h.lang='de-DE';h.interimResults=true;h.maxAlternatives=5;if(clokal)h.processLocally=true;return h}
 let cich=null;
 function cblase(wer,text){const v=$('cverlauf'),p=el('p',text,wer);v.append(p);while(v.children.length>8)v.firstChild.remove();v.scrollTop=v.scrollHeight;return p}
 function cSagen(text){if(cich&&!cich.textContent)cich.remove();else if(cich)cich.classList.remove('live');cich=null;const alt=$('cantwort');
  if(alt){if(alt==$('cverlauf').lastChild&&alt.textContent==text)return;alt.removeAttribute('id')}cblase('sie',text).id='cantwort'}
 /* Deine Blase: erst drei Punkte, dann laufen die Worte mit */
 function cIch(text){if(!cich)cich=cblase('ich live','');cich.textContent=text;if(text)$('cbeispiele').hidden=true;$('cverlauf').scrollTop=$('cverlauf').scrollHeight}
-function dartyZustand(z,status){const f=$('cfenster');f.className=z;$('cstatus').textContent=status;$('csprechen').textContent=z=='hoert'?'Zuhören beenden':'Noch einmal sprechen'}
-/* art: fertig (etwas geaendert), info oder frage. Ohne Klick gerufen, hoert Darty nach einer Frage von selbst wieder zu */
-function dartySagt(satz,antwort,art){if($('cfenster').hidden)return;if(satz)cIch(satz);cSagen(antwort);const fertig=art=='fertig';dartyZustand('spricht',fertig?'Erledigt':'Darty antwortet');
+function dartyZustand(z,status){const f=$('cfenster');f.className=z;$('cstatus').textContent=status;$('csprechen').textContent=z=='hoert'?'Zuhören beenden':$('cverlauf').querySelector('.ich')?'Noch einmal sprechen':'Gespräch starten'}
+/* art: fertig (Fenster geht zu), info, weiter oder frage (Darty hoert gleich wieder zu), schluss */
+function dartySagt(satz,antwort,art){if(art=='schluss'){dartyZu();return}if($('cfenster').hidden)return;if(satz)cIch(satz);cSagen(antwort);const fertig=art=='fertig';dartyZustand('spricht',fertig?'Erledigt':'Darty antwortet');
  /* Hat alles geklappt, macht Darty die Sicht auf die Scheibe von selbst wieder frei */
  clearTimeout(cwecker);const ende=()=>{clearTimeout(cwecker);if($('cfenster').className!='spricht')return;
-  if(cfrei&&art=='frage'&&cversuche++<2)return dartyHoeren(antwort);
+  if(art!='frage')cversuche=0;if($('ctippen').hidden&&(art=='weiter'||art=='frage'&&cversuche++<2))return dartyHoeren(antwort);
   dartyZustand('ruhe',fertig?'Erledigt':'Bereit');if(fertig||cfrei)cwecker=setTimeout(dartyZu,4000)};
- cwecker=setTimeout(ende,2000+antwort.length*90);
- if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(antwort);u.lang='de-DE';const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')=='de-DE');if(v)u.voice=v;u.onend=ende;speechSynthesis.speak(u)}}
+ cwecker=setTimeout(ende,2500+antwort.length*90/cst.tempo);
+ if(!cSprich(antwort,ende)){clearTimeout(cwecker);cwecker=setTimeout(ende,900+antwort.length*(fertig?0:25))}}
 const mikroText=f=>f=='audio-capture'?'Ich finde kein Mikrofon. Schreib mir, was ich tun soll.':'Das Mikrofon ist gesperrt. Erlaube es in den Browser-Einstellungen oder schreib mir, was ich tun soll.';
 function dartyTippen(grund){$('ctippen').hidden=false;$('csprechen').hidden=true;dartyZustand('ruhe','Bereit');cSagen(grund);$('csatz').focus()}
 async function dartyHoeren(frage){clearTimeout(cwecker);if(window.speechSynthesis)speechSynthesis.cancel();
@@ -2528,10 +2684,10 @@ async function dartyHoeren(frage){clearTimeout(cwecker);if(window.speechSynthesi
  h.onerror=e=>fehler=e.error;
  h.onend=()=>{if(h!=hoerer)return;hoerer=null;if(gehoert&&gehoert.length)return dartyTun(gehoert);
   if(MIKROFEHLER.includes(fehler))return dartyTippen(mikroText(fehler));
-  if(cfrei)return dartyZu();
+  if(cfrei||frage)return dartyZu();
   dartyZustand('ruhe','Bereit');cSagen(fehler=='network'?'Die Spracherkennung ist gerade nicht erreichbar. Versuch es bitte noch einmal.':'Ich habe nichts gehört. Versuch es bitte noch einmal.')};
  try{h.start()}catch(e){h.onend()}}
-function dartyAuf(ohneKlick){cfrei=ohneKlick;cversuche=0;crueck=null;cich=null;$('cverlauf').replaceChildren();$('cbeispiele').hidden=false;$('cfenster').hidden=false;$('cmarke').hidden=true;$('darty').hidden=true;$('ctippen').hidden=true;$('csprechen').hidden=false;if(!ohneKlick)$('czu').focus()}
+function dartyAuf(ohneKlick){cfrei=ohneKlick;cversuche=0;crueck=null;cich=null;$('cverlauf').replaceChildren();cBeispiele();cstZeigen();$('cbeispiele').hidden=false;$('cfenster').hidden=false;$('cmarke').hidden=true;$('darty').hidden=true;$('ctippen').hidden=true;$('csprechen').hidden=false;}
 function dartyZu(){clearTimeout(cwecker);cruhe();const h=hoerer;hoerer=null;if(h)try{h.abort()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();
  const fokus=$('cfenster').contains(document.activeElement);$('cfenster').hidden=true;$('darty').hidden=false;cMarke(false);if(fokus)$('darty').focus({preventScroll:true});wwecker=setTimeout(dartyWachen,300)}
 /* "Hey Darty": Ist das eingeschaltet, hoert ein zweiter Lauscher dauernd mit und macht nichts ausser auf den Namen zu achten.
@@ -2570,9 +2726,10 @@ $('cimmerzeile').hidden=FERN||!SPRACHE||!isSecureContext;$('cimmer').checked=cim
 $('cimmer').onchange=e=>{cimmerSetzen(e.target.checked);if(e.target.checked)clokalPruefen(true)};
 cMarke(false);
 (async()=>{if(!cimmer())return;await clokalPruefen();try{if((await navigator.permissions.query({name:'microphone'})).state!='granted')return}catch(e){return}dartyWachen()})();
-$('darty').onclick=()=>{cruhe();dartyAuf(false);dartyHoeren()};
+/* Angeklickt oeffnet sich nur das Fenster. Zugehoert wird erst nach "Gespraech starten" */
+$('darty').onclick=()=>{cruhe();dartyAuf(false);if(!SPRACHE||!isSecureContext)return dartyHoeren();cSagen('Hallo, ich bin Darty. Drück auf „Gespräch starten“ und sag mir, was ich tun soll.');dartyZustand('ruhe','Bereit');$('csprechen').focus()};
 $('czu').onclick=dartyZu;$('cfenster').onkeydown=e=>{if(e.key=='Escape')dartyZu()};
-$('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():wache?dartyZu():dartyHoeren();
+$('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():wache?dartyZu():(cversuche=0,dartyHoeren());
 $('ctippen').onsubmit=e=>{e.preventDefault();const s=$('csatz').value.trim();$('csatz').value='';if(s)dartyTun([s])};
 /* Checkout neben dem Namen; das naechste Feld leuchtet auf der Scheibe */
 let wege={},zielAlt='';
