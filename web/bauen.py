@@ -96,12 +96,14 @@ def bauen(ziel):
         version = ""
     version = version or "lokal"
 
+    passwort = f"</title><script>{(WEB / 'passwort.js').read_text('utf-8')}</script>"       # vor allem anderen auf der Seite
+
     def skripte(seite):
         return ("<script>\n", '<script src="peerjs.min.js"></script>'
                               f'<script src="verbindung.js?v={version}"></script><script src="{seite}.js?v={version}"></script>\n<script>\n')
     neueste = f"<script>const WEBVERSION='{version}';{(WEB / 'neueste.js').read_text('utf-8')}</script>"
     live = ersetzen(
-        A.LIVE, skripte("anzeige"), ("</head>", f'<link rel="stylesheet" href="stil.css?v={version}">{neueste}</head>'),
+        A.LIVE, skripte("anzeige"), ("</title>", passwort), ("</head>", f'<link rel="stylesheet" href="stil.css?v={version}">{neueste}</head>'),
         ('<img src="qr.svg" ', '<img id="kqr" '), ("Mit dem Handy scannen (gleiches WLAN).", "Das Handy wird vorbereitet ..."),
         ("f.src='kamera'", f"f.src='kamera.html?v={version}'"),
         ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')"),
@@ -112,7 +114,7 @@ def bauen(ziel):
     (ziel / "fern.html").write_text(live, "utf-8")             # fuer das Handy, das den QR-Code scannt
     (ziel / "ferngast.html").write_text(gast, "utf-8")
     (ziel / "kamera.html").write_text(ersetzen(
-        A.KAMERA, skripte("kamera"),
+        A.KAMERA, skripte("kamera"), ("</title>", passwort),
         ("PC nicht erreichbar. Läuft das Programm noch?", "Die Anzeige antwortet nicht. Ist EasyDarts dort noch offen?"),
         ("PC nicht erreichbar.", "Die Anzeige antwortet nicht.")), "utf-8")
     groessen = {f.name: f.stat().st_size for f in (ziel / "pyodide").iterdir()

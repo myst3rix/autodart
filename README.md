@@ -107,6 +107,9 @@ Unter https://myst3rix.github.io/autodart/ läuft EasyDarts komplett im Browser,
 Die Seite auf einem Laptop oder Tablet öffnen und den QR-Code mit dem Handy scannen, das auf die Scheibe schaut. Es geht
 auch mit einem Gerät allein („Webcam einrichten“ oder „Kamera dieses Geräts einrichten“). Beim ersten Öffnen lädt die Seite etwa 25 MB.
 
+Jedes Gerät fragt beim ersten Öffnen nach einem Passwort und merkt es sich dann. Es hält Besucher ab, schützt aber nichts Geheimes,
+denn der Code ist öffentlich. Im Repository steht nur der Hash, wie man ihn ändert, steht oben in `web/passwort.js`.
+
 Die Erkennung ist dieselbe wie im Programm. Kamerabilder gehen direkt vom Handy zur Anzeige und werden nicht gespeichert.
 Beide Geräte finden sich über den kostenlosen Vermittler von PeerJS, der keine Bilder sieht. Spielstände und Rangliste
 liegen nur im Browser des jeweiligen Geräts.

@@ -5,6 +5,7 @@ Ohne Zusatz: Kamera und Anzeige auf einem Geraet. handy: zweites Geraet per QR-L
 in einem anderen Browser, jeder mit eigener Kamera. Bei beiden laeuft der Vermittler hier auf Port 9123 (npx peer@1.0.2 --port 9123). CHROMIUM: Pfad zu einem vorhandenen Browser."""
 import base64
 import functools
+import hashlib
 import http.server
 import os
 import random
@@ -25,6 +26,10 @@ KAMERA = """(()=>{const c=document.createElement('canvas');c.width=1280;c.height
 let b=new Image();window.kamerabild=s=>new Promise(r=>{const n=new Image();n.onload=()=>{b=n;r()};n.src='data:image/jpeg;base64,'+s});
 setInterval(()=>{if(b.width)g.drawImage(b,0,0)},60);
 if(navigator.mediaDevices)navigator.mediaDevices.getUserMedia=async()=>c.captureStream(15)})()"""
+
+PASSWORT = (Path(__file__).resolve().parents[1] / "web" / "passwort.js").read_text("utf-8")
+SALZ, HASH = re.search(r"SALZ='(\w+)',HASH='(\w+)'", PASSWORT).groups()
+ENTSPERRT = f"try{{localStorage.easydartsPasswort='{HASH}'}}catch(e){{}}"
 
 
 class Leise(http.server.SimpleHTTPRequestHandler):
@@ -60,6 +65,7 @@ with sync_playwright() as p:
     def neuer_browser(breite=1280, hoehe=900):
         k = b.new_context(viewport={"width": breite, "height": hoehe})
         k.add_init_script(KAMERA)
+        k.add_init_script(ENTSPERRT)
         return k
 
     def felder(s):
@@ -112,6 +118,7 @@ with sync_playwright() as p:
         warten("QR-Code", lambda: (s.get_attribute("#kqr", "src") or "").startswith("blob:"))
         k = b.new_context(**p.devices["Pixel 7"])
         k.add_init_script(KAMERA)
+        k.add_init_script(ENTSPERRT)
         h = seite(k, re.sub(r"fern(gast)?\.html", "kamera.html", adresse_handy(s)) if ONLINE else adresse_handy(s))
         r = Scheibe(s, h.wait_for_selector("#hier iframe", timeout=30000).content_frame())
         h.wait_for_selector("#hier.still", state="attached")
@@ -122,6 +129,39 @@ with sync_playwright() as p:
             sys.exit("Fehler auf der Seite: " + "; ".join(fehler))
         b.close()
 
+    def passwort_pruefen():
+        """Ohne Passwort startet keine Seite. Das echte steht nicht im Repository, deshalb gilt hier ein eigenes."""
+        k = b.new_context()
+        probe = hashlib.pbkdf2_hmac("sha256", b"Probe", bytes.fromhex(SALZ), 600000).hex()
+
+        def mit_probe(r):
+            r.fulfill(body=(site / r.request.url.split("/")[-1].split("?")[0]).read_text("utf-8").replace(HASH, probe),
+                      content_type="text/html; charset=utf-8")
+        k.route(re.compile(r"\.html"), mit_probe)
+        for name in ("index", "gast", "fern", "ferngast", "kamera"):
+            s = seite(k, adresse.split("?")[0] + name + ".html#easydarts-probe")
+            s.wait_for_selector("#passwort")
+            if s.evaluate("!!(window.EasyDarts||window.Peer||document.querySelector('#laden,#modi,#v'))"):
+                sys.exit(f"{name}.html startet ohne Passwort")
+            if name != "index":
+                s.close()
+            else:
+                start = s
+        start.fill("#passwort", "falsch")
+        start.click("button")
+        warten("Falsches Passwort", lambda: "stimmt nicht" in start.locator("#passwortfehler").inner_text())
+        start.fill("#passwort", "Probe")
+        start.click("button")
+        start.wait_for_selector("#laden", state="attached")
+        if not start.url.endswith("#easydarts-probe"):
+            sys.exit(f"Die Adresse ging verloren: {start.url}")
+        start.reload()                                 # danach fragt dieses Geraet nicht mehr
+        start.wait_for_selector("#laden", state="attached")
+        k.close()
+        print("Passwort wird abgefragt und gemerkt")
+
+    if not HANDY and not ONLINE:
+        passwort_pruefen()
     kontext = neuer_browser()
     t = time.time()
     s = seite(kontext, adresse)

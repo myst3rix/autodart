@@ -1,7 +1,7 @@
 Jeder wirft an seiner eigenen Scheibe, beide sehen denselben Spielstand. Dein Freund braucht nur einen Browser und eine Kamera.
 
 1. Auf der Startseite „Online Modus“ wählen.
-2. QR-Code oder Link an deinen Freund schicken.
+2. QR-Code oder Link an deinen Freund schicken. Auf der Webversion braucht er dazu auch das [Passwort](Webversion#passwort).
 3. Er gibt seinen Namen ein und richtet seine Kamera auf seine Scheibe.
 4. „Spiel starten“ drücken. Auch Ranked geht online.
 
