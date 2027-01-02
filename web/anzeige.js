@@ -8,8 +8,8 @@ function ladeseite(){
  const ecke=(g,r)=>{const w=g*Math.PI/180;return`${(r*Math.sin(w)).toFixed(1)} ${(-r*Math.cos(w)).toFixed(1)}`};
  const feld=(i,a,b,f)=>`<path d="M${ecke(i*18-9,a)}A${a} ${a} 0 0 1 ${ecke(i*18+9,a)}L${ecke(i*18+9,b)}A${b} ${b} 0 0 0 ${ecke(i*18-9,b)}Z" fill="${f}"/>`;
  box.innerHTML='<p class="marke" aria-hidden="true">easy<i>darts</i></p><svg viewBox="-175 -175 350 350" aria-hidden="true">'
-  +Array.from({length:20},(_,i)=>{const d=i%2==0,f=d?'#cf3a32':'#23834f',g=d?'#2a2e40':'#ecdfc0';return`<g style="--i:${i}">${feld(i,18,98,g)+feld(i,99,107,f)+feld(i,108,161,g)+feld(i,162,170,f)}</g>`}).join('')
-  +'<circle r="16" fill="#23834f"/><circle r="6.5" fill="#cf3a32"/></svg><b class="zahl" aria-hidden="true"></b><p role="status"></p>';
+  +Array.from({length:20},(_,i)=>{const d=i%2==0,f=d?'#ff2e88':'#10b981',g=d?'#2a2e40':'#dedbc9';return`<g style="--i:${i}">${feld(i,18,98,g)+feld(i,99,107,f)+feld(i,108,161,g)+feld(i,162,170,f)}</g>`}).join('')
+  +'<circle r="16" fill="#10b981"/><circle r="6.5" fill="#ff2e88"/></svg><b class="zahl" aria-hidden="true"></b><p role="status"></p>';
  const zeigeBox=art=>{box.className=art;if(!box.isConnected)document.body.append(box)};
  const sage=(t,art='meldung')=>{zeigeBox(art);const p=box.querySelector('[role=status]');if(p.textContent!=t)p.textContent=t};
  let geladen=0,zeiger=0;

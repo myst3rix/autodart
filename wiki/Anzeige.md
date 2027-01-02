@@ -1,6 +1,6 @@
 ![Spielansicht mit Tafel, Darts und Scheibe](https://raw.githubusercontent.com/myst3rix/autodart/main/wiki/bilder/spiel.jpg)
 
-- **Tafel:** Name, Average, gewonnene Legs und Rest. Der pinke Pfeil zeigt, wer dran ist.
+- **Tafel:** Name, Average, gewonnene Legs und Rest. Wer dran ist, hat ein pinkes Namensfeld mit weißem Pfeil und einen türkisen Rest.
 - **Average:** Punkte je drei Darts über das ganze Spiel. Ab dem zweiten Leg steht darunter der Average des laufenden Legs.
 - **Rest:** bleibt während der Aufnahme stehen, klein darunter steht zum Beispiel „danach 101“. Sobald du die Darts ziehst, zählt er herunter.
 - **Weg zum Finish:** fährt links neben dem Namen heraus, sobald ein Finish möglich ist. Das nächste Feld leuchtet auf der Scheibe.
