@@ -16,9 +16,10 @@ from playwright.sync_api import sync_playwright
 
 PROGRAMM = Path(__file__).resolve().parents[1] / "autodart.py"
 ADRESSE = "http://localhost:8000/"
-OHR = """window.gestartet=0;window.SpeechRecognition=class{start(){if(this.continuous){window.lauscher=this;window.gestartet++;setTimeout(()=>this.onstart(),5);return}
+OHR = """window.gestartet=0;window.SpeechRecognition=class{static async available(o){window.gefragt=o;return'available'}static async install(){return true}
+ start(){window.lokal=this.processLocally;if(this.continuous){window.lauscher=this;window.gestartet++;setTimeout(()=>this.onstart(),5);return}
  setTimeout(()=>{if(window.satz==='gesperrt')this.onerror({error:'not-allowed'});
- else if(window.satz)this.onresult({results:[window.satz.map(t=>({transcript:t}))]});this.onend()},30)}stop(){}abort(){if(window.lauscher==this)window.lauscher=null}}"""
+ else if(window.satz){const r=[window.satz.map(t=>({transcript:t}))];window.satz=null;this.onresult({results:r})}this.onend()},30)}stop(){}abort(){if(window.lauscher==this)window.lauscher=null}}"""
 
 # Satz, Darts der Aufnahme, erwartet: (Dart ab 0, Feld), Name der Aktion oder "?" fuer eine Rueckfrage
 D = ["20", "5", "1"]
@@ -44,10 +45,93 @@ SAETZE = [
     ("Wie wird das Wetter", D, None), ("Hallo Darty", D, None),
     ("Um 20 Uhr kommt Besuch", D, None), ("Triple 19 bitte", D, (2, "T19"))]
 
+# Satz, Ansicht, erwartet. Ansicht "kamera": die Einrichtung ist offen
+BEFEHLE = [
+    ("Zurück zum Menü", "spiel", "gehe wohin="), ("Öffne den Online Modus", "", "gehe wohin=online"),
+    ("Training", "", "gehe wohin=training"), ("Zeig mir die Rangliste", "", "info was=rangliste"),
+    ("Starte 501 mit Flo und Max", "", "spiel modus=offline los=True start=501 namen=['Flo', 'Max']"),
+    ("501 mit flo und max", "", "spiel modus=offline los=True start=501 namen=['Flo', 'Max']"),
+    ("Starte ein Spiel mit Flo, Max und Tim 301 ohne Doppel", "",
+     "spiel modus=offline los=True start=301 doppel=False namen=['Flo', 'Max', 'Tim']"),
+    ("Starte Highscore", "", "spiel modus=training los=True training=punkte"),
+    ("Rund um die Uhr mit Flo", "", "spiel modus=training los=False training=uhr namen=['Flo']"),
+    ("Flo gegen Max", "ranked", "spiel modus=ranked los=False namen=['Flo', 'Max']"),
+    ("Füge Max und Tim hinzu", "offline", "spielerdazu namen=['Max', 'Tim']"), ("Max entfernen", "offline", "spielerweg name=Max"),
+    ("Ohne Doppel, drei Legs", "offline", "spiel modus=offline los=False doppel=False legs=3"),
+    ("Spiel starten", "offline", "spiel modus=offline los=True"), ("Spiel starten", "", "was"),
+    ("Revanche", "spiel", "leg"), ("Kamera einrichten", "", "kamera wie=an"), ("Schalte die Kamera aus", "", "kamera wie=aus"),
+    ("Raster passt", "kamera", "kknopf was=passt"), ("Wie steht es?", "spiel", "info was=stand"),
+    ("Triple 20 eintragen", "spiel", "wurf"), ("Andere Stimme", "", "stimme wie=andere"), ("Stimme einstellen", "", "einstellungen an=True"),
+    ("Zurück", "assistent", "einstellungen an=False"), ("Kamera einstellen", "", "kamera wie=an"), ("Danke", "", "schluss"),
+    ("Verbindung beenden", "online", "trennen"), ("Dart 2 war Triple 20", "spiel", None), ("20 statt 5", "spiel", None),
+    ("Das war Triple 20", "spiel", None), ("Dart 2 war Doppel 16", "offline", None), ("Nächster Spieler", "spiel", None),
+    ("Letzten Dart zurücknehmen", "spiel", None), ("Wie viel Rest habe ich", "spiel", None), ("Wie wird das Wetter", "", None)]
+
 
 def post(weg, daten):
     a = urllib.request.Request(ADRESSE + "api/" + weg, json.dumps(daten).encode(), {"Content-Type": "application/json"})
     urllib.request.urlopen(a, timeout=5).read()
+
+
+def steuern(s, sagen, stand):
+    """Die App nur mit der Stimme bedienen."""
+    ansicht = lambda: s.evaluate("ansicht")
+    sagen("Zurück zum Menü")
+    assert ansicht() == ""
+    sagen("Offline Modus")
+    assert ansicht() == "offline"
+    sagen("Mit Anna und Ben")
+    sagen("Chris hinzufügen")
+    sagen("Ben entfernen")
+    sagen("301 ohne Doppel, 3 Legs")
+    assert s.evaluate("[namen().join(),gewaehlt('start'),gewaehlt('legs'),$('dopp').checked]") == ["Anna,Chris", "301", "3", False]
+    assert "Anna beginnt" in sagen("Spiel starten") and ansicht() == "spiel"
+    stand(0, None, None, 301, 301)
+    sagen("Triple 20 eintragen")
+    stand(0, None, "T20", 241, 301)
+    assert "Ben hat" in sagen("Wie steht es?").replace("Chris", "Ben")
+    assert "Es läuft noch ein Spiel" in sagen("Starte 501 mit Dora und Emil")   # nichts ohne Rueckfrage beenden
+    s.evaluate("window.satz=['nein']")
+    s.wait_for_function("document.getElementById('cantwort').textContent.includes('lasse ich')", timeout=15000)
+    stand(0, None, "T20", 241, 301)
+    assert "Es läuft noch ein Spiel" in sagen("Starte 501 mit Dora und Emil")
+    s.evaluate("window.satz=['ja']")
+    s.wait_for_function("document.getElementById('cantwort').textContent.includes('Dora beginnt')", timeout=15000)
+    stand(0, None, None, 501, 501)
+    sagen("Starte Highscore mit Flo")
+    assert s.evaluate("S.training.titel") == "Highscore"
+    sagen("Zeig die Rangliste")
+    assert ansicht() == "ranked"
+    sagen("Sprich langsamer")
+    assert s.evaluate("JSON.parse(localStorage.easydartsStimme).tempo") == .8
+    sagen("Sei still")
+    assert s.evaluate("JSON.parse(localStorage.easydartsStimme).stumm")
+    sagen("Einstellungen")                                              # eigene Seite, von Hand und per Sprache
+    assert ansicht() == "assistent" and s.locator("#cseite").is_visible() and not s.locator("#claut").is_checked()
+    s.click("#czu")
+    s.check("#claut")
+    assert s.evaluate("JSON.parse(localStorage.easydartsStimme).stumm") is False
+    s.uncheck("#claut")
+    s.click("#ceinstzu")
+    s.wait_for_function("ansicht=='ranked'")
+    s.click("#darty")
+    s.click("#ceinst")
+    s.wait_for_selector("#cseite")
+    assert not s.locator("#cfenster").is_visible()
+    s.check("#cimmer")                                                 # der Haken wirkt sofort, ohne das Fenster zu öffnen
+    s.wait_for_function("$('cmarke').className=='an'")
+    s.uncheck("#cimmer")
+    assert s.evaluate("wache===null&&$('cmarke').className==''")
+    s.evaluate("localStorage.removeItem('easydartsCally');gestartet=0;lauscher=null")   # wie frisch fuer hey_darty
+    sagen("Zurück")
+    assert ansicht() == "ranked"
+    sagen("Kamera einrichten")
+    s.wait_for_selector("#hier iframe")
+    sagen("Abbrechen")
+    assert not s.evaluate("!!kam")
+    s.click("#czu")
+    s.evaluate("location.hash='spiel'")
+    print("App per Sprache bedient")
 
 
 def hey_darty(s, stand, spiel, wurf):
@@ -112,7 +196,8 @@ def laufen(s):
             s.click("#czu")
         s.evaluate("t=>{window.satz=t}", satz[0] if satz == ("gesperrt",) else list(satz))
         s.click("#darty")
-        s.wait_for_function("document.getElementById('cfenster').className!='hoert'")
+        s.click("#csprechen")
+        s.wait_for_function("!['hoert','denkt'].includes(document.getElementById('cfenster').className)")
         time.sleep(.3)
         return s.locator("#cantwort").inner_text()
 
@@ -138,9 +223,19 @@ def laufen(s):
         assert s.evaluate("S.letzte.darts[0].name") == f
     print(f"{len(SAETZE)} Sätze verstanden")
 
+    for satz, wo, soll in BEFEHLE:
+        c = s.evaluate("([a,b])=>befehl(a,b=='kamera'?'':b,b=='kamera')", [satz, wo])
+        ist = c and " ".join([c.pop("tu")] + [f"{k}={v}" for k, v in c.items()])
+        assert ist == soll, (satz, ist, soll)
+    print(f"{len(BEFEHLE)} Befehle verstanden")
+
+    s.click("#darty")                                                  # anklicken oeffnet nur, zugehoert wird noch nicht
+    s.wait_for_timeout(200)
+    assert s.locator("#csprechen").inner_text() == "Gespräch starten" and s.evaluate("window.lokal===undefined&&!window.gefragt")
     spiel()
     wurf((0, -135), (0, -135))
     assert sagen("Dart 2 war Triple 20") == "Dart 2 ist jetzt Triple 20 statt 20."
+    assert s.evaluate("lokal&&gefragt.processLocally"), "Sprache bleibt nicht auf dem Gerät, obwohl es ginge"
     stand(0, None, "20 T20", 421, 501)
     sagen("Gart 3 quer", "Dart 3 war Triple 20")                       # erst die zweite Deutung ergibt Sinn
     stand(0, None, "20 T20 T20", 361, 501)
@@ -166,6 +261,11 @@ def laufen(s):
     stand(1, None, "T20 T20 25", 25, 170)
     print("Korrekturen stimmen, auch nach dem Ziehen")
 
+    spiel()
+    steuern(s, sagen, stand)
+    spiel(170)
+    wurf((0, -103), (0, -103), (0, -11))
+    sagen("Nächster Spieler")
     assert "gesperrt" in sagen("gesperrt")                             # ohne Mikrofon geht es mit Tippen
     s.fill("#csatz", "Dart 3 war Bull")
     s.press("#csatz", "Enter")
