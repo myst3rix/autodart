@@ -2,6 +2,8 @@
 
 Wertet eine Dartscheibe mit der Handykamera aus und zeigt den Spielstand live im Browser.
 
+Alle Funktionen und Neuerungen stehen im [Wiki](https://github.com/myst3rix/autodart/wiki).
+
 ## Starten
 
 ```
