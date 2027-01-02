@@ -38,6 +38,23 @@ for x, y in ((0, -103), (-60, 60), (90, 20)):
     if r[0][0] > 0.45:
         sys.exit("Der Treffer steht zu spaet fest")
 
+# In Ruhe kommt nur ein Bild je Sekunde, mit dem neuen Dart dann wieder viele
+TAKT = 1.0
+if schicken(S.szene(cam, darts, rng), 4):
+    sys.exit("In Ruhe wurde etwas erkannt")
+TAKT = 0.1
+if (r := schicken(S.szene(cam, [], rng), 1.0)) and [e[1][0] for e in r] != ["gezogen"] or not r:
+    sys.exit(f"Ziehen nach Ruhe falsch erkannt: {r}")
+TAKT = 1.0
+if schicken(S.szene(cam, [], rng), 4):
+    sys.exit("In Ruhe wurde etwas erkannt")
+TAKT = 0.1
+r = schicken(S.szene(cam, darts[:1], rng), 1.5)
+if len(r) != 1 or r[0][1][0] != "wurf" or r[0][1][1]["name"] != "T20" or r[0][0] > 0.45:
+    sys.exit(f"Dart nach Ruhe falsch erkannt: {r}")
+print(f"Dart nach ruhiger Zeit nach {r[0][0]} s")
+schicken(S.szene(cam, darts, rng), 1.5)
+
 hand = cv2.imdecode(np.frombuffer(S.szene(cam, darts, rng), np.uint8), cv2.IMREAD_COLOR)
 cv2.line(hand, (760, 719), (680, 420), (120, 150, 205), 130, cv2.LINE_AA)
 if r := schicken(cv2.imencode(".jpg", hand)[1].tobytes(), 0.6):

@@ -7,6 +7,9 @@ Näher heranzoomen, mehr Licht machen und darauf achten, dass die ganze Scheibe 
 **Es werden keine Würfe erkannt.**
 EasyDarts muss am Handy offen und das Display an sein. Bei der Webcam muss der Tab mit EasyDarts offen bleiben.
 
+**Das Handy wird warm.**
+Solange sich an der Scheibe nichts tut, schickt das Handy nur ein Bild je Sekunde, bei Bewegung sofort wieder viele. Zusätzlich hilft es, den Bildschirm dunkler zu stellen, das Handy beim Spielen möglichst nicht zu laden und die Hülle abzunehmen.
+
 **Oft wird das Nachbarfeld erkannt.**
 Unter „Kamera einstellen“ prüfen, ob das Raster noch genau auf den Drähten liegt, und sonst neu ausrichten. Einzelne Würfe lassen sich [korrigieren](Wurferkennung).
 
