@@ -2,6 +2,7 @@ Alle Anpassungen an EasyDarts, die neuesten zuerst. Die Nummer führt zur ausfü
 
 ## 2. Januar 2027
 
+- Highscore: Statt der Dartscheibe schießt bei jedem Wurf eine Rakete mit deiner Punktzahl nach oben, und Darts korrigierst du über eine Auswahl aus Single, Double und Triple ([#36](https://github.com/myst3rix/autodart/pull/36))
 - „Fertig“ und „Bull“ passen bei „Rund um die Uhr“ wieder ganz in die Anzeige ([#35](https://github.com/myst3rix/autodart/pull/35))
 - Die Anzeige „Treffer“ oben rechts auf der Startseite ist weg, und die Einstellungen von Darty öffnet dort jetzt ein Zahnrad ([#34](https://github.com/myst3rix/autodart/pull/34))
 - Neuer Look: bunte Karten auf der Startseite, die Dartscheibe ganz zu sehen, Spielanzeige, Kameraseite und Darty passend dazu ([#33](https://github.com/myst3rix/autodart/pull/33))

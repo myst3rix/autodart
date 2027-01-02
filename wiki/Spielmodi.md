@@ -25,6 +25,14 @@ Nach einem Match geht es auf Wunsch mit einer Revanche weiter, dann beginnt der 
 
 EasyDarts merkt sich den Rekord je Spieler und Spiel.
 
+### Highscore mit Rakete
+
+![Highscore mit der Auswahl der Felder und der Rakete über der Stadt](https://raw.githubusercontent.com/myst3rix/autodart/main/wiki/bilder/highscore.jpg)
+
+Statt der Dartscheibe siehst du eine Rakete mit deiner Punktzahl. Mit jedem Dart schießt sie so viel höher, wie er Punkte bringt. Erst fliegt sie über die Stadt, dann vorbei an Flugzeugen, Satelliten, Raumschiffen und Planeten. Alle 100 Punkte kommt eine Markierung.
+
+Einen Dart korrigierst du über eine Auswahl aller Felder als Single, Double und Triple, siehe [Wurferkennung](Wurferkennung). Auf dem Handy bewegt sich das Bild nur bei einem Wurf, damit es kühl bleibt.
+
 ## Ranked Mode
 
 Zwei Spieler, 501 mit Doppel aus, auf 1, 2, 3 oder 5 Legs. Der Sieger bekommt Wertungspunkte vom Verlierer (Elo, Start bei 1000). Gegen stärkere Gegner gibt es mehr.
