@@ -49,19 +49,20 @@ leuchtet auf der Scheibe.
 Der Rest bleibt während der Aufnahme stehen, klein darunter steht „danach 441“. Sobald du die Darts ziehst, zählt er
 herunter.
 
-## Cally, der Sprachassistent
+## Darty, der Sprachassistent
 
-Unten rechts sitzt Cally, ein Dartpfeil mit lächelndem Gesicht. Anklicken, dann einen Satz sagen:
+Unten rechts sitzt Darty, ein Dartpfeil mit lächelndem Gesicht. Anklicken, dann einen Satz sagen:
 
 - „Dart 2 war Triple 20“, „20 statt 5“, „Dart 3 ging daneben“: korrigiert einen Wurf. Das geht auch noch, wenn die Darts
   schon gezogen sind, bis der nächste Spieler wirft. Hat die Kamera den dritten Dart übersehen, lässt er sich so nachtragen.
 - „Nächster Spieler“, „Letzten Dart zurücknehmen“, „Wie viel Rest habe ich?“
 
-Auf „Hey Cally“ reagiert er auch ohne Klick, wenn du das in seinem Fenster einmal einschaltest: „Hey Cally, Dart 2 war
-Triple 20“, oder nach „Hey Cally“ den Ton abwarten und dann sprechen. Das gilt je Gerät. Das Mikrofon bleibt dann an, solange
+Auf „Hey Darty“ reagiert er auch ohne Klick, wenn du das einmal einschaltest (Knopf neben Darty oder Haken in seinem Fenster): „Hey Darty, Dart 2 war
+Triple 20“, oder nach „Hey Darty“ den Ton abwarten und dann sprechen. Das gilt je Gerät. Das Mikrofon bleibt dann an, solange
 EasyDarts zu sehen ist, in einem verdeckten Tab pausiert es. Das gekoppelte Handy hört nie dauernd zu, damit nicht zwei antworten.
 
-Cally antwortet laut und schließt sich danach von selbst. Das Zuhören übernimmt der Browser, und nur solange Cally offen ist oder „Hey Cally“
+Das Fenster zeigt euer Gespräch wie in einem Chat, deine Worte laufen beim Sprechen mit.
+Darty antwortet laut und schließt sich danach von selbst. Das Zuhören übernimmt der Browser, und nur solange Darty offen ist oder „Hey Darty“
 eingeschaltet ist. Je nach Browser wird das Gesprochene dafür an dessen Anbieter geschickt. Kann der Browser keine Sprache erkennen oder
 ist das Mikrofon gesperrt, lässt sich der Satz eintippen.
 
