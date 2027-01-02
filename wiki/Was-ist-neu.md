@@ -2,6 +2,7 @@ Alle Anpassungen an EasyDarts, die neuesten zuerst. Die Nummer führt zur ausfü
 
 ## 2. Januar 2027
 
+- Der Sprachassistent heißt jetzt Darty statt Cally und zeigt das Gespräch als Sprechblasen ([#29](https://github.com/myst3rix/autodart/pull/29))
 - Der Sprachassistent reagiert auf Zuruf, ohne Klick ([#27](https://github.com/myst3rix/autodart/pull/27))
 
 ## 1. Januar 2027

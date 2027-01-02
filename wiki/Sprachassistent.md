@@ -1,6 +1,8 @@
 Unten rechts sitzt Darty, ein Dartpfeil mit lächelndem Gesicht. Anklicken und einen Satz sagen.
 
-> Darty hieß bisher Cally. Solange im Programm noch „Cally“ steht, hört er auf „Hey Cally“.
+Sein Fenster zeigt euer Gespräch als Sprechblasen, deine Worte laufen beim Sprechen mit. Solange er zuhört, leuchtet es. Darty antwortet laut, danach schließt sich das Fenster von selbst.
+
+> Darty hieß anfangs Cally. Auf „Hey Cally“ hört er nicht mehr.
 
 | Du sagst | Das passiert |
 |---|---|
@@ -15,7 +17,9 @@ Korrigieren geht auch noch, wenn die Darts schon gezogen sind, bis der nächste 
 
 ## Ohne Klick
 
-In seinem Fenster lässt sich einschalten, dass er auf „Hey Darty“ hört. Sag alles in einem Satz („Hey Darty, Dart 2 war Triple 20“) oder warte nach „Hey Darty“ kurz auf den Ton. Die Einstellung gilt je Gerät. Ein als Kamera gekoppeltes Handy hört nie dauernd zu, damit nicht zwei Geräte antworten.
+Darty reagiert auch auf „Hey Darty“, wenn du das einmal einschaltest: über den Knopf „‚Hey Darty‘ einschalten“ neben ihm oder den Haken in seinem Fenster. Beim Weckruf öffnet sich das Fenster unten rechts.
+
+Sag alles in einem Satz („Hey Darty, Dart 2 war Triple 20“) oder warte nach „Hey Darty“ kurz auf den Ton. Die Einstellung gilt je Gerät. Ein als Kamera gekoppeltes Handy hört nie dauernd zu, damit nicht zwei Geräte antworten.
 
 ## Mikrofon und Datenschutz
 
