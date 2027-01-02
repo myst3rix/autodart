@@ -7,3 +7,4 @@ Das Programm heißt seit Dezember 2026 EasyDarts. Datei, Ordner und Repository h
 - PR-Titel und Beschreibung auf Deutsch, in einfachen Worten: was sich beim Spielen ändert.
 - Vor dem PR ausführen: `python tests/start.py` und `python tests/simulation.py 35 0 85` (auch mit `2` am Ende: wackelnde Kamera).
 - Das Repository ist öffentlich: keine Spielstände, Zertifikate, Fotos aus der Wohnung oder persönlichen Daten einchecken.
+- Ändert sich etwas beim Spielen, im selben PR die passende Seite in `wiki/` anpassen und oben in `wiki/Was-ist-neu.md` eine Zeile ergänzen. Nach dem Mergen überträgt `.github/workflows/wiki.yml` den Ordner ins GitHub-Wiki.

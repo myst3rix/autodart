@@ -1,0 +1,1 @@
+Diese Seiten entstehen aus dem Ordner [`wiki`](https://github.com/myst3rix/autodart/tree/main/wiki) im Projekt. Änderungen bitte dort machen, direkt im Wiki werden sie beim nächsten Update überschrieben.

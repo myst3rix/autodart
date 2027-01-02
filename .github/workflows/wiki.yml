@@ -1,0 +1,37 @@
+name: Wiki
+
+# Uebertraegt den Ordner wiki/ ins GitHub-Wiki. Selbst angelegte weitere Seiten dort bleiben stehen
+on:
+  push:
+    branches: [main]
+    paths: [wiki/**, .github/workflows/wiki.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+
+jobs:
+  uebertragen:
+    name: Wiki aktualisieren
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seiten übertragen
+        env:
+          WIKI: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.wiki.git
+        run: |
+          if ! git clone -q "$WIKI" "$RUNNER_TEMP/wiki"; then
+            echo "::error::Das Wiki gibt es noch nicht. Einmal https://github.com/$GITHUB_REPOSITORY/wiki/_new öffnen, die erste Seite speichern und diesen Lauf wiederholen."
+            exit 1
+          fi
+          cp wiki/*.md "$RUNNER_TEMP/wiki/"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then echo "Wiki ist schon aktuell"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Aus dem Ordner wiki/ übertragen (${GITHUB_SHA::7})"
+          git push -q origin HEAD
