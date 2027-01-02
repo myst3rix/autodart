@@ -2,6 +2,7 @@ Alle Anpassungen an EasyDarts, die neuesten zuerst. Die Nummer führt zur ausfü
 
 ## 2. Januar 2027
 
+- Die Anzeige „Treffer“ oben rechts auf der Startseite ist weg, und die Einstellungen von Darty öffnet dort jetzt ein Zahnrad ([#34](https://github.com/myst3rix/autodart/pull/34))
 - Neuer Look: bunte Karten auf der Startseite, die Dartscheibe ganz zu sehen, Spielanzeige, Kameraseite und Darty passend dazu ([#33](https://github.com/myst3rix/autodart/pull/33))
 - Das Handy bleibt als Kamera kühler: Solange sich an der Scheibe nichts tut, schickt es nur noch ein Bild je Sekunde ([#32](https://github.com/myst3rix/autodart/pull/32))
 - Die Website fragt beim ersten Öffnen nach einem Passwort ([#31](https://github.com/myst3rix/autodart/pull/31))

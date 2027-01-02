@@ -2067,7 +2067,7 @@ LIVE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 header{max-width:1320px;margin:auto;padding:14px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h2{font-size:16px;margin:24px 0 8px}
 .pille{display:flex;align-items:center;gap:9px;min-height:32px;padding:4px 14px;border:1px solid #ffffff2b;border-radius:18px;background:#1a1d3dcc;color:#d3d8ee;font-size:14px;font-weight:600}.pille::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:#ff4560}.pille:empty{display:none}
-header{justify-content:space-between;min-height:58px}#zumenue{margin-left:auto}#kstat.an::before{background:#2fe39a}#wurfpille{color:#b9f1ff}#wurfpille::before{background:var(--cyan)}
+header{justify-content:space-between;min-height:58px}#zumenue{margin-left:auto}#kstat.an::before{background:#2fe39a}
 #tafel{grid-column:1/-1;overflow:clip;--sp:minmax(0,1fr) clamp(96px,14vw,190px) clamp(54px,8vw,110px) clamp(104px,17vw,230px)}
 .tk,.tz{display:grid;grid-template-columns:var(--sp);align-items:center}
 .tk,.tf{font-size:clamp(15px,1.9vw,24px);padding:10px 0}
@@ -2143,7 +2143,7 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 .modus:nth-child(2) .stand{color:#ffd3e2}.modus:nth-child(3) .stand{color:#9dfbd0}.modus:nth-child(4) .stand{color:#ffe272}
 svg.strich{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #fortsetzen{display:flex;width:fit-content;max-width:100%;margin-bottom:22px;gap:12px;font-size:15px;background:#251650;border-color:#8a5cf6;box-shadow:0 4px 22px #7b5cff59}#fortsetzen b::before{content:"";display:inline-block;margin-right:9px;border:5px solid transparent;border-left:8px solid var(--cyan);border-right:0}#fortsetzen span{color:#ecdcff}#fmodus::before{content:"★";margin-right:7px;color:#f9d423}
-#startkamera{max-width:440px}#startkamera #koppeln img{width:104px}.leise{margin:18px 8px 0 0;background:#0d1028b3;color:var(--matt);font-size:15px}
+#startkamera{max-width:440px}#startkamera #koppeln img{width:104px}.leise{margin:18px 8px 0 0;background:#0d1028b3;color:var(--matt);font-size:15px}#ceinstmenue{width:44px;padding:0;vertical-align:bottom}#ceinstmenue svg{display:block;width:22px;margin:auto}
 #einrichten{max-width:1080px;margin-top:14px}#einrichten .tk{display:flex;gap:18px;align-items:center;padding:8px 14px;text-align:left}#einrichten .tk .knopf{padding:8px 14px;font-size:16px}#einrichten h2{margin:0;font-size:clamp(22px,3vw,34px);font-weight:600;padding:0}#einrichten h2:focus{outline:0}
 .brett{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:32px;padding:26px;background:#14173af2;border-radius:0 0 22px 22px}
 .brett h3{margin:0 0 12px;font-size:18px}fieldset{border:0;padding:0;margin:0 0 22px;min-width:0}legend,.brett label.f{padding:0;margin-bottom:8px;color:var(--matt)}
@@ -2190,13 +2190,13 @@ input:checked+span{background:var(--platte);background-origin:border-box;border-
 .cwelle{display:none;fill:none;stroke:var(--cyan);stroke-width:5;stroke-linecap:round}.hoert .cwelle{display:block;animation:c-welle 1.2s ease-in-out infinite alternate}
 @keyframes c-welle{from{opacity:.25}}
 .spricht .cmund2{transform-box:fill-box;transform-origin:center;animation:c-reden .28s ease-in-out infinite alternate}@keyframes c-reden{from{transform:scaleY(.45)}}
-@media(max-width:1000px){#menue{max-width:none}#startkamera{max-width:none}#deko{width:min(560px,92vw);right:-22vw;top:auto;bottom:-60px;transform:none;opacity:.22}#wurfpille{display:none}}
+@media(max-width:1000px){#menue{max-width:none}#startkamera{max-width:none}#deko{width:min(560px,92vw);right:-22vw;top:auto;bottom:-60px;transform:none;opacity:.22}}
 @media(max-width:520px){.modus{grid-template-columns:46px minmax(0,1fr);padding:12px 14px}.modus>svg{width:46px;height:46px;padding:10px}.modus .stand{grid-column:2;justify-self:start;margin-top:-6px}}
 #match,#start{padding-bottom:150px}
 @media(max-width:700px){#darty{width:64px;height:94px;right:10px;bottom:10px}#cmarke{right:66px;bottom:14px}#cfenster{right:12px;bottom:12px}#match,#start,#cseite{padding-bottom:116px}.cregler{grid-template-columns:72px 58px minmax(0,1fr) 54px;gap:8px}}
 @media(prefers-reduced-motion:reduce){.c-auge,.cwelle,.cmund2,#cfenster,#cverlauf p,#cverlauf p::after{animation:none!important}#darty svg{transition:none}}
 </style></head><body>
-<header><h1>EasyDarts</h1><span id="kstat" class="pille" role="status"></span><span id="wurfpille" class="pille" aria-hidden="true"></span>
+<header><h1>EasyDarts</h1><span id="kstat" class="pille" role="status"></span>
 <a class="knopf" id="zumenue" href="#">Menü</a></header>
 <section id="empfang" hidden><h2>Einladung zum Darts</h2>
 <form id="beitritt"><p>Wirf an deiner eigenen Scheibe. Beide sehen denselben Spielstand.</p>
@@ -2210,7 +2210,7 @@ input:checked+span{background:var(--platte);background-origin:border-box;border-
 <a class="modus" href="#offline"><svg class="strich" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-9 14-9 14 0M16 4a4 4 0 0 1 0 8M19 15c2 1 3 3 3 6"/></svg><span><b>Offline Modus</b><small>Alle werfen auf diese Scheibe</small></span><span class="stand">1 bis 8 Spieler</span></a>
 <a class="modus" href="#training"><svg class="strich" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span><b>Trainingsgames</b><small>Allein üben und den eigenen Rekord schlagen</small></span><span class="stand">3 Spiele</span></a>
 <a class="modus" href="#ranked"><svg class="strich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v6a5 5 0 0 1-10 0ZM7 6H3c0 4 2 5 4 5M17 6h4c0 4-2 5-4 5M12 15v5M8 20h8"/></svg><span><b>Ranked Mode</b><small>501 Doppel aus, jedes Match zählt für die Rangliste</small></span><span class="stand" id="rstand"></span></a></nav>
-<div id="startkamera"></div><button class="leise" id="pause"></button><button class="leise" id="ton" aria-pressed="false">Jubel mit Ton</button><button class="leise" id="ceinstmenue">Darty einstellen</button></div>
+<div id="startkamera"></div><button class="leise" id="pause"></button><button class="leise" id="ton" aria-pressed="false">Jubel mit Ton</button><button class="leise" id="ceinstmenue" aria-label="Darty einstellen" title="Darty einstellen"><svg class="strich" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 5.0L10.5 2.3L13.5 2.3L13.7 5.0L15.7 5.8L17.8 4.1L19.9 6.2L18.2 8.3L19.0 10.3L21.7 10.5L21.7 13.5L19.0 13.7L18.2 15.7L19.9 17.8L17.8 19.9L15.7 18.2L13.7 19.0L13.5 21.7L10.5 21.7L10.3 19.0L8.3 18.2L6.2 19.9L4.1 17.8L5.8 15.7L5.0 13.7L2.3 13.5L2.3 10.5L5.0 10.3L5.8 8.3L4.1 6.2L6.2 4.1L8.3 5.8Z"/><circle cx="12" cy="12" r="3.2"/></svg></button></div>
 <div id="einrichten" hidden><div class="tk"><a class="knopf" href="#">Zurück</a><h2 id="etitel" tabindex="-1"></h2></div>
 <div class="brett"><form id="form"><fieldset id="fspiele" class="spiele"><legend>Trainingsspiel</legend><div></div></fieldset>
 <fieldset><legend id="nlegende">Spieler</legend><div id="namen"></div><button type="button" id="plus">Spieler hinzufügen</button>
@@ -2365,7 +2365,6 @@ function kulisseZeichnen(t){const g=$('dekopfeile').children
    const q=klemmen(p),s=1/(.17+.83*q),a=(s-1)/(1/.17-1),raus=klemmen((t-d.weg)/.35),wackeln=nach>0?9*Math.exp(-9*nach)*Math.sin(55*nach):0;
    e.setAttribute('transform',`translate(${d.x+a*(130-d.x)} ${d.y+a*(330-d.y)-46*Math.sin(Math.PI*q)*(1-q)+raus*70}) rotate(${d.dreh+wackeln-a*16}) scale(${s})`);e.style.opacity=(1-raus)*klemmen(p*5)}
   if(nach>0&&nach<.5){k.setAttribute('cx',d.x);k.setAttribute('cy',d.y);k.setAttribute('r',4+nach*56);k.setAttribute('stroke-width',4*(1-2*nach));k.style.opacity=1-2*nach}});
- const n=NZ.filter(d=>t>=d.t+FLUG).length,f=n&&NEUN[n-1][0];$('wurfpille').textContent=kPause||!kAn||!n?'':t>=JUBEL?'9-Darter!':`Treffer: ${feldname(f)} (${f.slice(1)*(f[0]=='T'?3:2)})`;
  jubeln(t-JUBEL)}
 /* Jubel: Scheinwerfer, Konfetti und Publikum mit erhobenen Armen */
 function jubeln(t){const c=$('fest'),w=innerWidth,h=innerHeight,f=Math.min(2,devicePixelRatio||1);if(c.width!=Math.round(w*f)||c.height!=Math.round(h*f)){c.width=Math.round(w*f);c.height=Math.round(h*f)}
@@ -2382,7 +2381,7 @@ let kAn=false,kZeit=0,kLetzte=0,kRuft=0,kPause=RUHIG.matches,ton=null;
 if(FERN)kPause=true;     // schont den Akku, neben der Kamera hat das Handy genug zu tun
 try{if(localStorage.kulissePause)kPause=localStorage.kulissePause=='1'}catch(e){}
 function kulisse(an){kAn=an;$('fest').style.display=$('dekopfeile').style.display=an?'':'none';$('pause').textContent=kPause?'Animation abspielen':'Animation anhalten';$('ton').hidden=kPause;
- cancelAnimationFrame(kRuft);kLetzte=0;$('wurfpille').textContent='';if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
+ cancelAnimationFrame(kRuft);kLetzte=0;if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
 function kSchritt(jetzt){const d=kLetzte?Math.min(.1,(jetzt-kLetzte)/1000):0,vor=kZeit;kLetzte=jetzt;kZeit=(kZeit+d)%ENDE;if(vor<JUBEL&&kZeit>=JUBEL)jubelTon();kulisseZeichnen(kZeit);kRuft=requestAnimationFrame(kSchritt)}
 $('pause').onclick=()=>{kPause=!kPause;try{localStorage.kulissePause=kPause?1:0}catch(e){}kulisse(kAn)};
 /* Browser erlauben Ton erst nach einem Klick, und staendig wiederholt soll er nur auf Wunsch kommen */

@@ -38,7 +38,7 @@ Läuft noch ein Spiel, fragt Darty nach, bevor er ein neues startet. Auch das En
 
 ## Einstellungen
 
-Darty hat eine eigene Einstellungsseite. Du öffnest sie über „Einstellungen“ in seinem Fenster, über „Darty einstellen“ unten auf der Startseite oder mit dem Satz „Einstellungen“. Dort wählst du Stimme, Tempo und Tonhöhe, ob er laut antwortet und ob er auf „Hey Darty“ hört. Das gilt je Gerät. Es geht auch per Sprache: „Andere Stimme“, „Sprich langsamer“, „Sprich tiefer“, „Sei still“. Welche Stimmen es gibt, hängt von Gerät und Browser ab. Microsoft Edge bringt meist mehrere natürlich klingende mit.
+Darty hat eine eigene Einstellungsseite. Du öffnest sie über „Einstellungen“ in seinem Fenster, über das Zahnrad unten auf der Startseite oder mit dem Satz „Einstellungen“. Dort wählst du Stimme, Tempo und Tonhöhe, ob er laut antwortet und ob er auf „Hey Darty“ hört. Das gilt je Gerät. Es geht auch per Sprache: „Andere Stimme“, „Sprich langsamer“, „Sprich tiefer“, „Sei still“. Welche Stimmen es gibt, hängt von Gerät und Browser ab. Microsoft Edge bringt meist mehrere natürlich klingende mit.
 
 ## Ohne Klick
 
