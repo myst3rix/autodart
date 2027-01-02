@@ -2111,7 +2111,7 @@ border:1px solid #ffffff2e;background:linear-gradient(140deg,#ffffff2b,#ffffff0d
 #tafel{transition:padding-left .45s cubic-bezier(.2,.9,.25,1)}#tafel.weg{padding-left:clamp(178px,20.5vw,272px)}#tafel.viele .tw{font-size:clamp(17px,1.8vw,24px);top:5px;bottom:5px;border-radius:14px}
 @media(max-width:700px){#tafel.weg{padding-left:0}.tw{position:static;grid-column:1/-1;justify-content:flex-start;margin:8px;padding:8px 16px;min-height:0!important}.tz .tn{z-index:1}@keyframes heraus{from{transform:translateX(100%)}}}
 .glas{position:relative;overflow:hidden;border:1px solid #ffffff4d;background:linear-gradient(140deg,#ffffff52,#ffffff14 38%,#ffffff0a 62%,#ffffff33);box-shadow:inset 0 1.5px 1px #ffffffb3,inset 0 -1px 1px #ffffff40,inset 0 -14px 24px #ffffff14}
-#zielfeld{fill:#7fe0eeb3;stroke:var(--cyan);stroke-width:2.5;pointer-events:none;animation:blinken 1.6s ease-in-out infinite alternate}@keyframes blinken{to{opacity:.35}}
+#zielfeld{fill:#7fe0eeb3;stroke:var(--cyan);stroke-width:2.5;pointer-events:none;animation:blinken 1.6s ease-in-out infinite alternate}@keyframes blinken{to{opacity:.35}}.sparsam #zielfeld,.sparsam #darty .c-auge{animation:none}
 /* Startseite */
 .knopf{display:inline-flex;align-items:center;text-decoration:none;color:var(--hell);background:var(--flaeche);border:1px solid var(--linie);border-radius:6px;padding:10px 14px;min-height:44px}.knopf:hover{border-color:var(--hell)}
 #start{position:relative;max-width:1320px;margin:auto;padding:10px 16px 40px}
@@ -2408,6 +2408,7 @@ if(GAST){for(const i of['zumenue','warnung'])$(i).hidden=true;
    Der Browser gibt sie nur ueber localhost oder https frei */
 $('hierkamera').hidden=!isSecureContext;if(PC)$('hierkamera').textContent='Webcam einrichten';
 let kam=null,kamModus='',frei=null;
+const HANDY=FERN||!PC;                               // neben der Kamera dort nichts dauernd bewegen, das macht warm
 const kamMerk=()=>{try{return JSON.parse(localStorage.easydartsKamera||'null')}catch(e){return null}};
 const kamHalten=()=>new Promise(r=>frei=r);           // zwei Fenster sollen sich nicht um die Kamera streiten
 /* art: weiter = nach dem Neuladen unsichtbar fortsetzen, pruefen = mit der letzten Ausrichtung starten, neu = von vorn */
@@ -2422,7 +2423,7 @@ function kamAus(){if(kam)kam.remove();kam=null;if(frei)frei();frei=null;
  try{const m=kamMerk();if(m)localStorage.easydartsKamera=JSON.stringify({...m,an:false});delete sessionStorage.easydartsKamera}catch(e){}kameraZeigen()}
 /* Meldet die Kameraseite. Ausgerichtet: verschwindet von selbst. Braucht sie Hilfe, kommt sie wieder nach vorn */
 function kameraModus(m){const vorher=kamModus;if(!kam||m==vorher)return;kamModus=m;
- if(m=='lauf'){$('hierzu').textContent='Fertig';try{sessionStorage.easydartsKamera=1}catch(e){}const k=kam;
+ if(m=='lauf'){$('hierzu').textContent='Fertig';if(HANDY&&!kPause){let w;try{w=localStorage.kulissePause}catch(e){}if(w==null){kPause=true;kulisse(kAn)}}try{sessionStorage.easydartsKamera=1}catch(e){}const k=kam;
   if(!kam.className)setTimeout(()=>{if(k==kam&&kamModus=='lauf')kamWeg()},1500)}
  else if((m=='suche'||m=='fehler')&&kam.className)kamZeigen();else $('hierzu').textContent='Abbrechen'}
 if(FERN){document.querySelector('#koppeln img').hidden=$('scan').hidden=$('warnung').hidden=true;$('hierkamera').textContent='Kamera einrichten'}
@@ -2443,7 +2444,7 @@ async function wachHalten(an){if(document.hidden||!navigator.wakeLock||an==!!wac
  wach={release(){}};try{const w=wach=await navigator.wakeLock.request('screen');w.onrelease=()=>{if(wach==w)wach=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(S)wachHalten(S.kamera.an)});
 function kameraZeigen(){if(!S)return;const k=S.kamera;wachHalten(k.an);$('kstat').textContent=k.text;$('kstat').className=k.an?'an':'';
- $('koppeln').hidden=k.an||!!kam;$('cam').hidden=!k.an||FERN&&!!kam;$('kknoepfe').hidden=!kam}
+ $('koppeln').hidden=k.an||!!kam;$('cam').hidden=!k.an||HANDY&&!!kam;document.body.classList.toggle('sparsam',HANDY&&!!kam);$('kknoepfe').hidden=!kam}
 const komma=x=>x==null?'–':x.toFixed(1).replace('.',',');
 /* Zahlen laufen zum neuen Wert, auch wenn die Anzeige zwischendurch neu aufgebaut wird */
 let laeufe={},laeuft=false,partie='',geworfen=[];
@@ -2848,7 +2849,7 @@ let merk=null;
 function merkLaden(){if(IMFENSTER)try{merk=JSON.parse(localStorage.easydartsKamera||'null')}catch(e){}return merk}
 function merken(punkte,hand){if(IMFENSTER)try{localStorage.easydartsKamera=JSON.stringify({an:true,punkte,hand,w:roh.width,h:roh.height,zoom,cx,cy,drehung,vorne,geraet})}catch(e){}}
 async function zaehlen(t,s){for(;s;s--){$('text').textContent=`${t} ${s} s`;await warte(1000)}}
-const oeffnen=()=>navigator.mediaDevices.getUserMedia({audio:false,video:{...(PC?geraet?{deviceId:{exact:geraet}}:{}:{facingMode:{ideal:vorne?'user':'environment'}}),width:{ideal:1920},height:{ideal:1080}}})
+const oeffnen=()=>navigator.mediaDevices.getUserMedia({audio:false,video:{...(PC?geraet?{deviceId:{exact:geraet}}:{}:{facingMode:{ideal:vorne?'user':'environment'},frameRate:{ideal:15}}),width:{ideal:1920},height:{ideal:1080}}})
  .catch(e=>{if(!geraet||e.name!='OverconstrainedError'&&e.name!='NotFoundError')throw e;geraet='';return oeffnen()});     // gemerkte Webcam ist abgesteckt
 async function starten(front,alt){
  if(!navigator.mediaDevices){$('text').textContent='Die Kamera geht nur über die https-Adresse aus dem QR-Code.';return}
@@ -2879,7 +2880,7 @@ $('an').onclick=()=>starten(false);
 let pruefBis=0;
 async function pruefen(){
  if(name=='weiter'){const s=(await(await api('bild',await jpeg(),'image/jpeg')).json()).status;
-  if(modus!='pruefen')return;if(s&&!['kalibrieren','aus'].includes(s)){modus='lauf';zeige('leer','kal','wechsel');return}}
+  if(modus!='pruefen')return;if(s&&!['kalibrieren','aus'].includes(s)){beobachten(merk.punkte);modus='lauf';zeige('leer','kal','wechsel');return}}
  const j=await erkenne();if(modus!='pruefen')return;
  if(!pruefBis)pruefBis=Date.now()+(unsichtbar()?10000:3000);
  const gleich=roh.width==merk.w&&roh.height==merk.h,passt=j.gefunden&&j.ganz&&gleich&&j.punkte.every((q,i)=>Math.hypot(q[0]-merk.punkte[i][0],q[1]-merk.punkte[i][1])<.04);
@@ -2914,7 +2915,7 @@ function suchen(){modus='suche';auto=ruhig=0;fund=raster=akt=null;$('passt').tex
 $('kal').onclick=suchen;
 $('dreh').onclick=()=>{drehung=(drehung+1)%10;stand++;$('text').textContent='Zahlen werden gedreht ...'};
 $('leer').onclick=async()=>{if(vorne){ansage=true;$('leer').disabled=true;await zaehlen('Geh aus dem Bild. Die leere Scheibe wird eingelesen in',5);ansage=false;$('leer').disabled=false}
- if(modus=='lauf')api('leer',{})};
+ if(modus=='lauf'){api('leer',{});flottBis=performance.now()+1500}};
 async function erkenne(extra=''){return(await api('erkennen?drehung='+drehung+extra,await jpeg(),'image/jpeg')).json()}
 async function sucheEinmal(){const n=stand,j=await erkenne();if(n!=stand||modus!='suche')return;
  fund=j.gefunden?j:null;passtFrei();$('dreh').hidden=!fund&&!vorne;
@@ -2943,7 +2944,7 @@ $('passt').onclick=async()=>{
  if(!await fixieren(f.punkte))suchen()};
 async function fixieren(p,hand){let r,j;try{r=await api('kalibrieren',{punkte:p,w:roh.width,h:roh.height});j=await r.json()}catch(e){r={ok:false};j={fehler:'PC nicht erreichbar.'}}
  if(!r.ok){$('text').textContent=j.fehler;await warte(2500);return false}
- raster=j.raster;rasterBis=Date.now()+(vorne?20000:8000);modus='lauf';merken(p,!!hand);zeige('leer','kal','wechsel');return true}
+ raster=j.raster;rasterBis=Date.now()+(vorne?20000:8000);beobachten(p);modus='lauf';merken(p,!!hand);zeige('leer','kal','wechsel');return true}
 /* Von Hand ausrichten, falls die Automatik nichts findet */
 $('hand').onclick=async()=>{if(vorne){modus='fest';zeige();await zaehlen('Geh aus dem Bild. Foto der Scheibe in',5)}
  modus='kal';pts=[];akt=null;raster=fund=null;standbild=document.createElement('canvas');
@@ -2970,7 +2971,7 @@ $('ok').onclick=async()=>{pts.push(akt);akt=null;$('ok').disabled=true;$('lupe')
  if(vorne)await zaehlen('Geh aus dem Bild. Es geht los in',5);
  if(!await fixieren(p,true))$('hand').onclick()};
 function kreuz(p,f){const x=p[0]*c.width,y=p[1]*c.height;g.strokeStyle=f;g.lineWidth=2;g.beginPath();g.moveTo(x-16,y);g.lineTo(x-3,y);g.moveTo(x+3,y);g.lineTo(x+16,y);g.moveTo(x,y-16);g.lineTo(x,y-3);g.moveTo(x,y+3);g.lineTo(x,y+16);g.stroke()}
-function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
+function malen(){setTimeout(()=>requestAnimationFrame(malen),unsichtbar()?300:70);
  if(modus!='kal'&&modus!='fest')masse();
  if(unsichtbar())return;
  if(modus=='kal')g.drawImage(standbild,0,0,c.width,c.height);else ausschnitt(g,c.width,c.height);
@@ -2983,13 +2984,30 @@ function malen(){setTimeout(()=>requestAnimationFrame(malen),70);
   for(const l of q.linien){g.beginPath();l.forEach((p,i)=>g[i?'lineTo':'moveTo'](p[0]*c.width,p[1]*c.height));g.stroke()}
   g.font='bold 22px sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.strokeStyle='#000';g.fillStyle='#ffe23d';
   for(const[z,x,y]of q.zahlen){g.strokeText(z,x*c.width,y*c.height);g.fillText(z,x*c.width,y*c.height)}}}}
-/* Beim Spielen folgt das naechste Bild sofort, hoechstens etwa 12 je Sekunde */
+/* Bewegt sich etwas, folgt das naechste Bild sofort, hoechstens etwa 12 je Sekunde */
 /* Am PC laeuft die Kamera auch in einem verdeckten Tab. Handys halten sie dort an: dann kein altes Bild schicken */
 let bildZeit=-1;
+/* Bilder verpacken, senden und auswerten macht das Handy warm. Solange sich an der Scheibe nichts tut, reicht ein Bild
+   je Sekunde: So lange schaut die Seite nur selbst auf ein kleines Bild, ob sich etwas aendert, und sendet dann sofort
+   wieder schnell. Uebersieht sie etwas, bemerkt es die Erkennung am naechsten Bild und meldet Bewegung */
+const PROBE=document.createElement('canvas'),pg=PROBE.getContext('2d',{willReadFrequently:false});PROBE.width=320;PROBE.height=180;
+let umkreis=null,probe=null,flottBis=0,gesendet=0,letzteMeldung='';
+function beobachten(p){const[x,y]=[0,1].map(k=>{const m=p.reduce((a,q)=>a+q[k],0)/4,r=1.35*Math.hypot(p[0][k]-p[2][k],p[1][k]-p[3][k])/2;return[klemm(m-r,0,1),klemm(m+r,0,1)]});
+ umkreis=[x[0],y[0],x[1]-x[0],y[1]-y[0]];probe=null}
+function tutSich(){const[x,y,b,t]=umkreis||[0,0,1,1],w=v.videoWidth/dig,h=v.videoHeight/dig;pg.imageSmoothingQuality='medium';
+ pg.drawImage(v,cx*v.videoWidth-w/2+x*w,cy*v.videoHeight-h/2+y*h,b*w,t*h,0,0,320,180);
+ const neu=pg.getImageData(0,0,320,180).data,alt=probe;probe=neu;if(!alt)return true;
+ const d=new Uint8Array(320*180);let summe=0;
+ for(let i=0,j=0;i<d.length;i++,j+=4)summe+=d[i]=Math.max(Math.abs(neu[j]-alt[j]),Math.abs(neu[j+1]-alt[j+1]),Math.abs(neu[j+2]-alt[j+2]));
+ const grenze=12+3*summe/d.length;let n=0;for(const x of d)if(x>grenze&&++n>7)return true;     // Rauschen und Lichtschwankung zaehlen nicht
+ return false}
+function faellig(){const jetzt=performance.now();if(tutSich())flottBis=jetzt+1000;
+ if(jetzt>flottBis&&jetzt-gesendet<1000)return false;gesendet=jetzt;return true}
+function gemeldet(j){const m=j.status+j.text+j.darts;if(m!=letzteMeldung||!['bereit','ziehen'].includes(j.status))flottBis=performance.now()+1000;letzteMeldung=m}
 function steht(){const alt=bildZeit;bildZeit=v.currentTime;return document.hidden&&bildZeit==alt}
-async function schleife(){let t=0;for(;;){await warte(modus=='lauf'?klemm(80-(performance.now()-t),5,80):130);t=performance.now();if(steht()||!roh.width||!v.videoWidth)continue;
+async function schleife(){let t=0;for(;;){await warte(modus=='lauf'?klemm((performance.now()>flottBis?125:80)-(performance.now()-t),5,80):130);t=performance.now();if(steht()||!roh.width||!v.videoWidth)continue;
  try{if(modus=='suche')await sucheEinmal();else if(modus=='pruefen')await pruefen();
- else if(modus=='lauf'){const j=await(await api('bild',await jpeg(),'image/jpeg')).json();
+ else if(modus=='lauf'){if(!faellig())continue;const j=await(await api('bild',await jpeg(),'image/jpeg')).json();gemeldet(j);
   if(modus=='lauf'&&j.status=='kalibrieren'&&merkLaden()){modus='pruefen';pruefBis=0;zeige('kal')}     // das Programm wurde neu gestartet
   if(modus=='lauf'){if(!ansage)$('text').textContent=j.text;$('stand').textContent=j.name?`${j.name}: ${j.rest}${vorne?'\\n':'   '}${j.darts.join('  ')}`:''}}
  }catch(e){$('text').textContent='PC nicht erreichbar. Läuft das Programm noch?';await warte(1000)}}}

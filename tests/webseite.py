@@ -89,6 +89,15 @@ with sync_playwright() as p:
         def zeige(self):
             self.k.evaluate("s=>kamerabild(s)", base64.b64encode(S.szene(cam, self.darts, rng)).decode())
 
+        def sparsam(self):
+            """Tut sich nichts, schickt die Kamera nur etwa ein Bild je Sekunde: sonst wird das Handy warm."""
+            self.k.page.wait_for_timeout(2000)
+            n = self.k.evaluate("""async()=>{const f=window.fetch;let n=0;window.fetch=(a,o)=>{n+=a=='api/bild';return f(a,o)};
+                await new Promise(r=>setTimeout(r,5000));window.fetch=f;return n}""")
+            print(f"In Ruhe {n} Bilder in 5 s")
+            if not 3 <= n <= 7:
+                sys.exit("In Ruhe sollte die Kamera etwa ein Bild je Sekunde schicken")
+
         def werfen(self):                              # klar getrennte Felder, jeweils mitten hinein
             soll = []
             for ring, zahl in (("T", 20), ("", 5), ("D", 11)):
@@ -239,6 +248,7 @@ with sync_playwright() as p:
     handy.wait_for_selector("#aufnahme")
     if not HANDY:
         scheibe = kamera_hier(s)
+    scheibe.sparsam()
     scheibe.werfen()
     if ordner := os.environ.get("BILDER"):
         s.wait_for_timeout(1500)
