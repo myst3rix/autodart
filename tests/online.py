@@ -143,7 +143,7 @@ async def runde():
             await max_.ziehen()
             s = await stand()
             assert s["dran"] == 0 and s["spieler"][1]["rest"] == 414, s
-            await max_.post("aktion", {"typ": "ansage", "i": 0, "x": 0, "y": -103})     # Cally: auch nach dem Ziehen
+            await max_.post("aktion", {"typ": "ansage", "i": 0, "x": 0, "y": -103})     # Darty: auch nach dem Ziehen
             assert (await stand())["spieler"][1]["rest"] == 414
             await max_.post("aktion", {"typ": "zurueck"})   # eigenen letzten Dart, noch erlaubt
             s = await stand()

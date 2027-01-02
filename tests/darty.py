@@ -1,6 +1,6 @@
-"""Cally, der Sprachassistent: versteht er die Saetze, und stimmt danach der Spielstand?
+"""Darty, der Sprachassistent: versteht er die Saetze, und stimmt danach der Spielstand?
 
-python tests/cally.py     Braucht playwright. CHROMIUM: Pfad zu einem vorhandenen Browser.
+python tests/darty.py     Braucht playwright. CHROMIUM: Pfad zu einem vorhandenen Browser.
 Die Spracherkennung des Browsers ist hier nachgebaut, sie "hoert" die Saetze aus dem Test."""
 import json
 import os
@@ -41,7 +41,7 @@ SAETZE = [
     ("Nächster Spieler", D, "weiter"), ("Nächster Spieler bitte", D, "weiter"), ("weiter", D, "weiter"),
     ("Wie viel Rest habe ich?", D, "rest"), ("Wieviel brauche ich noch", D, "rest"),
     ("Letzten Dart zurücknehmen", D, "zurueck"), ("Lösch den letzten Dart weg", D, "zurueck"),
-    ("Wie wird das Wetter", D, None), ("Hallo Cally", D, None),
+    ("Wie wird das Wetter", D, None), ("Hallo Darty", D, None),
     ("Um 20 Uhr kommt Besuch", D, None), ("Triple 19 bitte", D, (2, "T19"))]
 
 
@@ -50,13 +50,13 @@ def post(weg, daten):
     urllib.request.urlopen(a, timeout=5).read()
 
 
-def hey_cally(s, stand, spiel, wurf):
+def hey_darty(s, stand, spiel, wurf):
     def hoeren(satz, final=True, nr=0):
         """Der Dauerlauscher bekommt einen Satz; nr: der wievielte seit seinem Start."""
         s.evaluate("""([t,f,n])=>{const l=lauscher;l.r=l.r||[];l.r[n]=Object.assign([{transcript:t}],{isFinal:f});l.onresult({resultIndex:n,results:l.r})}""",
                    [satz, final, nr])
     offen = lambda: s.locator("#cfenster").is_visible()
-    lauscht = lambda: s.wait_for_function("window.lauscher&&document.getElementById('cmarke').hidden==false", timeout=15000)
+    lauscht = lambda: s.wait_for_function("window.lauscher&&document.getElementById('cmarke').className=='an'", timeout=15000)
     antwort = lambda t: s.wait_for_function("t=>document.getElementById('cantwort').textContent.includes(t)", arg=t, timeout=15000)
 
     spiel()
@@ -64,30 +64,30 @@ def hey_cally(s, stand, spiel, wurf):
     s.wait_for_timeout(500)
     assert not s.evaluate("window.gestartet"), "lauscht ohne Erlaubnis"
     s.evaluate("window.satz=null")
-    s.click("#cally")
-    s.check("#cimmer")
-    s.click("#czu")
+    s.click("#cmarke")                                                 # ein Klick schaltet es ein
     lauscht()
-    for satz in ("Was für ein Wurf", "Dart 2 war Triple 20", "Hey Kollege", "Kelly wirft", "Alle hey"):
+    for satz in ("Was für ein Wurf", "Dart 2 war Triple 20", "Hey Datum", "Darty wirft", "Alle hey", "Hey Cally", "okay Dart 2 war Triple 20", "Hey Darts ziehen"):
         hoeren(satz)
         assert not offen(), satz
-    for name in ("Hey Cally", "hey Kelly", "Hey, Kali!", "Hi Carly", "heykelly", "Hallo Callie", "na gut, hey Cali"):
+    for name in ("Hey Darty", "hey Dati", "Hey, Daddy!", "Hi Darti", "heydarty", "Hallo Dartie", "na gut, hey Party", "Hey Dart"):
         assert s.evaluate("t=>WACHWORT.test(t)", name), name
-    hoeren("hey Kelly", False, 5)                                      # erst nur der Name, dann der ganze Satz
+    hoeren("hey Dati", False, 5)                                      # erst nur der Name, dann der ganze Satz
     assert offen()
-    hoeren("Hey Kelly, Dart 2 war Triple 20", True, 5)
+    hoeren("Hey Dart 2 war Triple 20", True, 5)                          # der Name ging in "Dart" unter
     antwort("Dart 2 ist jetzt Triple 20 statt 20.")
+    assert s.locator("#cverlauf p").all_inner_texts() == ["Was kann ich für dich tun?", "Dart 2 war Triple 20",
+                                                          "Dart 2 ist jetzt Triple 20 statt 20."]
     stand(0, None, "20 T20", 421, 501)
     s.wait_for_selector("#cfenster", state="hidden", timeout=15000)
     lauscht()
-    hoeren("Hey Cally")                                                # Pause nach dem Namen
+    hoeren("Hey Darty")                                                # Pause nach dem Namen
     hoeren("Dart 1 war 5", True, 1)
     antwort("Dart 1 ist jetzt 5 statt 20.")
     s.click("#czu")
     lauscht()
     wurf((0, -103))
-    s.evaluate("window.satz=['Dart 2']")                               # Rueckfrage: Cally hoert von selbst wieder zu
-    hoeren("Hey Cally, 19 statt Triple 20")
+    s.evaluate("window.satz=['Dart 2']")                               # Rueckfrage: Darty hoert von selbst wieder zu
+    hoeren("Hey Darty, 19 statt Triple 20")
     antwort("steht dort mehrmals")
     antwort("Dart 2 ist jetzt 19 statt Triple 20.")
     stand(0, None, "5 19 T20", 417, 501)
@@ -103,7 +103,7 @@ def hey_cally(s, stand, spiel, wurf):
     s.wait_for_function("typeof S!='undefined'&&S")
     s.wait_for_timeout(500)
     assert not s.evaluate("window.gestartet") and not s.evaluate("!document.getElementById('cimmerzeile').hidden")
-    print("Hey Cally weckt, fragt nach und bleibt am Handy still")
+    print("Hey Darty weckt, fragt nach und bleibt am Handy still")
 
 
 def laufen(s):
@@ -111,7 +111,7 @@ def laufen(s):
         if s.locator("#cfenster").is_visible():
             s.click("#czu")
         s.evaluate("t=>{window.satz=t}", satz[0] if satz == ("gesperrt",) else list(satz))
-        s.click("#cally")
+        s.click("#darty")
         s.wait_for_function("document.getElementById('cfenster').className!='hoert'")
         time.sleep(.3)
         return s.locator("#cantwort").inner_text()
@@ -173,7 +173,7 @@ def laufen(s):
     stand(1, 0, "T20 T20 Bull", 0, 170)
     s.wait_for_selector("#cfenster", state="hidden", timeout=15000)    # schliesst sich nach getaner Arbeit
     print("Tippen geht, Fenster schließt sich von selbst")
-    hey_cally(s, stand, spiel, wurf)
+    hey_darty(s, stand, spiel, wurf)
 
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:     # Kopie, damit der Spielstand unberuehrt bleibt
