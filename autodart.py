@@ -2157,7 +2157,8 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 #cantwort{margin:0;font-size:21px;line-height:1.3;font-weight:600}
 #cfenster h3{margin:18px 0 8px;font-size:15px;font-weight:400;color:var(--matt)}
 #cfenster ul{margin:0;padding:0;list-style:none}#ctippen{display:flex;gap:8px;margin-top:18px}#ctippen input{flex:1;min-width:0}
-#csprechen{width:100%;margin-top:18px;font-size:18px}
+#csprechen{width:100%;margin-top:18px;font-size:18px}#cimmerzeile{margin-top:14px}#cimmerzeile input{flex:none}#cimmerzeile span{background:none;color:inherit}#cimmerzeile small{display:block;color:var(--matt);font-size:14px;line-height:1.35}
+#cmarke{position:absolute;right:calc(100% - 22px);bottom:8px;padding:4px 10px;border-radius:14px;background:#171926e6;border:1px solid var(--linie);font-size:14px;white-space:nowrap}#cmarke::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--cyan)}
 .hoert .cmund1,.cmund2{display:none}.spricht .cmund1{display:none}.spricht .cmund2{display:block}
 .hoert .cmund1{display:block}
 .cwelle{display:none;fill:none;stroke:var(--cyan);stroke-width:5;stroke-linecap:round}.hoert .cwelle{display:block;animation:c-welle 1.2s ease-in-out infinite alternate}
@@ -2232,12 +2233,13 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <path class="cmund1" d="M58 129Q75 149 92 129" fill="none" stroke="#10142b" stroke-width="5" stroke-linecap="round"/>
 <g class="cmund2"><path d="M58 128H92Q90 149 75 149Q60 149 58 128Z" fill="#10142b"/><path d="M66 144Q75 136 84 144Q80 149 75 149Q70 149 66 144Z" fill="#f06aa8"/></g>
 <path class="cwelle" d="M22 98Q14 114 22 130M8 90Q-4 114 8 138M128 98Q136 114 128 130M142 90Q154 114 142 138"/>
-</svg></button>
+</svg><span id="cmarke" hidden>„Hey Cally“</span></button>
 <section id="cfenster" role="dialog" aria-labelledby="cname" hidden>
 <div class="ckopf"><div class="cfigur"></div><div><h2 id="cname">Cally</h2><p id="cstatus" role="status"></p></div><button id="czu">Schließen</button></div>
 <div class="cinhalt"><p id="cgehoert"></p><p id="cantwort" aria-live="polite"></p>
 <h3>Sag zum Beispiel</h3><ul><li>„Dart 2 war Triple 20“</li><li>„20 statt 5“</li><li>„Nächster Spieler“</li><li>„Wie viel Rest habe ich?“</li></ul>
-<form id="ctippen" hidden><input id="csatz" aria-label="Was soll Cally tun?" autocomplete="off"><button class="haupt">Senden</button></form><button class="haupt" id="csprechen"></button></div></section>
+<form id="ctippen" hidden><input id="csatz" aria-label="Was soll Cally tun?" autocomplete="off"><button class="haupt">Senden</button></form><button class="haupt" id="csprechen"></button>
+<label class="haken" id="cimmerzeile"><input type="checkbox" id="cimmer"><span>Ohne Klick auf „Hey Cally“ hören<small>Das Mikrofon bleibt dann an, solange EasyDarts zu sehen ist. Je nach Browser geht das Gehörte an dessen Anbieter.</small></span></label></div></section>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
@@ -2436,7 +2438,7 @@ function schritt(){let weiter=false;for(const l of Object.values(laeufe)){l.e.te
 function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={name,t:performance.now()};
  const e=el('span',name||'–'),alt=performance.now()-geworfen[i].t;if(name&&alt<600){e.className='neu';e.style.animationDelay=-alt+'ms'}return e}
 /* Cally, der Sprachassistent: hoert einen Satz, versteht ihn hier auf der Seite und fuehrt ihn aus */
-$('cfenster').querySelector('.cfigur').innerHTML=$('cally').innerHTML;
+$('cfenster').querySelector('.cfigur').append($('cally').querySelector('svg').cloneNode(true));
 const CZAHL={null:0,eins:1,zwei:2,zwo:2,drei:3,vier:4,'fünf':5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,'zwölf':12,dreizehn:13,vierzehn:14,'fünfzehn':15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19,zwanzig:20,'fünfundzwanzig':25,'fünfzig':50};
 const feldname=n=>n=='0'?'daneben':n=='25'?'Single Bull':n.replace('T','Triple ').replace('D','Doppel ');
 /* darts: Namen der Darts aus der letzten Aufnahme. Ergebnis: {art, i, feld} oder {frage} */
@@ -2462,54 +2464,98 @@ function verstehen(satz,darts){let t=' '+satz.toLowerCase().replace(/['’]/g,''
   if(!f)falsch=true;else(weg?alt:neu).push(f);weg=false}
  if(falsch)return{frage:'Dieses Feld gibt es auf der Scheibe nicht. Sag es bitte noch einmal.'};
  if(neu.length>1)return{frage:'Ich habe mehrere Felder gehört. Bitte sag mir nur das richtige.'};
- if(!neu.length)return i!=null||alt.length?{frage:`Welches Feld hat ${i!=null&&i>=0?`Dart ${i+1}`:'der Dart'} getroffen? Sag zum Beispiel: „Dart ${i>0?i+1:1} war Triple 20“.`}:null;
+ if(!neu.length)return i!=null||alt.length?{frage:`Welches Feld hat ${i!=null&&i>=0?`Dart ${i+1}`:'der Dart'} getroffen? Sag zum Beispiel: „Dart ${i>0?i+1:1} war Triple 20“.`,i}:null;
  /* Eine Zahl irgendwo in einem fremden Satz ist noch keine Korrektur */
  if(i==null&&!alt.length&&!/ war | ist | wars | fehlt | vergessen | nicht erkannt | korrig/.test(t)&&/[a-zäöüß]/.test(t.replace(/ (triple|doppel|single|bull|bitte|cally|ja|nein|ein|eine|die|der|das)(?= )/g,'')))return null;
  if(i==null&&/ fehlt | vergessen | nicht erkannt /.test(t))i=darts.length;
- if(i==null&&alt.length){const p=darts.flatMap((d,k)=>d==alt[0]?[k]:[]);if(p.length!=1)return{frage:p.length?`${feldname(alt[0])} steht dort mehrmals. Welcher Dart war es, 1, 2 oder 3?`:`${feldname(alt[0])} steht gerade nicht da. Sag mir, welcher Dart es war.`};i=p[0]}
- return{art:'ansage',i:i==null?Math.max(0,darts.length-1):i,feld:neu[0]}}
+ if(i==null&&alt.length){const p=darts.flatMap((d,k)=>d==alt[0]?[k]:[]);if(p.length!=1)return{frage:p.length?`${feldname(alt[0])} steht dort mehrmals. Welcher Dart war es, 1, 2 oder 3?`:`${feldname(alt[0])} steht gerade nicht da. Sag mir, welcher Dart es war.`,feld:neu[0]};i=p[0]}
+ return{art:'ansage',geraten:i==null,i:i==null?Math.max(0,darts.length-1):i,feld:neu[0]}}
 function feldmitte(f){if(f=='0')return[0,200];if(f=='Bull')return[0,0];if(f=='25')return[0,-11];return pol(Z.indexOf(+f.replace(/[TD]/,''))*18,f[0]=='T'?103:f[0]=='D'?166:135).map(Number)}
-async function callyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.name):[];let b=null;
- for(const s of saetze){const v=verstehen(s,darts);if(v&&(!b||b.frage&&v.art))b={...v,satz:s};if(b&&b.art)break}
- const satz=b?b.satz:saetze[0];if(!b)return callySagt(satz,'Das habe ich nicht verstanden. Sag zum Beispiel: „Dart 2 war Triple 20“.');
- if(b.frage)return callySagt(satz,b.frage);
+/* Antwort auf eine Rueckfrage: "Dart 2" ergaenzt das schon gesagte Feld, "Triple 20" den schon gesagten Dart */
+function nachfrage(v,vor){if(!v)return v;if(vor.feld){if(v.frage&&v.i!=null)return{art:'ansage',i:v.i,feld:vor.feld};if(v.geraten&&/^[123]$/.test(v.feld))return{art:'ansage',i:v.feld-1,feld:vor.feld}}
+ return v.geraten&&vor.i!=null?{...v,i:vor.i}:v}
+async function callyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.name):[],vor=crueck||{};let b=null;crueck=null;
+ for(const s of saetze){const v=nachfrage(verstehen(s,darts),vor);if(v&&(!b||b.frage&&v.art))b={...v,satz:s};if(b&&b.art)break}
+ const satz=b?b.satz:saetze[0];if(!b)return callySagt(satz,'Das habe ich nicht verstanden. Sag zum Beispiel: „Dart 2 war Triple 20“.','frage');
+ if(b.frage){crueck={i:b.i,feld:b.feld};return callySagt(satz,b.frage,'frage')}
  if(!S||!S.spieler)return callySagt(satz,'Gerade läuft kein Spiel.');
  const p=S.spieler[S.dran];
  if(b.art=='rest')return callySagt(satz,S.training?`${S.training.gross}: ${p.rest}.`:S.sieger!=null?`${S.spieler[S.sieger].name} hat gewonnen.`:`${p.name} hat noch ${p.rest} Rest.${S.finish&&S.finish.length?` Der Weg: ${S.finish.map(feldname).join(', ')}.`:''}`);
  if(b.art=='ansage'){const wem=l&&l.spieler!=S.dran?` von ${S.spieler[l.spieler].name}`:'';
   if(!l&&b.i)return callySagt(satz,'In diesem Leg steckt noch kein Dart.');
-  if(b.i>darts.length)return callySagt(satz,`Dart ${b.i+1} gibt es noch nicht. Bisher ${darts.length==1?'ist es einer':`sind es ${darts.length}`}.`);
+  if(b.i>darts.length)return callySagt(satz,`Dart ${b.i+1} gibt es noch nicht. Bisher ${darts.length==1?'ist es einer':`sind es ${darts.length}`}.`,'frage');
   if(darts[b.i]==b.feld)return callySagt(satz,`Dart ${b.i+1}${wem} steht schon auf ${feldname(b.feld)}.`);
   b.text=`Dart ${b.i+1}${wem} ist jetzt ${feldname(b.feld)}${darts[b.i]?` statt ${feldname(darts[b.i])}`:''}.`}
  const[x,y]=b.feld?feldmitte(b.feld):[];let f='';
  try{const r=await api('aktion',{typ:b.art,i:b.i,x,y});if(!r.ok)f=(await r.json()).fehler||'Das hat nicht geklappt.'}catch(e){f='EasyDarts antwortet nicht. Läuft das Programm noch?'}
- if(!f)wahl=null;callySagt(satz,f||b.text||(b.art=='weiter'?'Alles klar, weiter geht’s.':'Der letzte Dart ist zurückgenommen.'),!f)}
-let hoerer=null,cwecker=0;
+ if(!f)wahl=null;callySagt(satz,f||b.text||(b.art=='weiter'?'Alles klar, weiter geht’s.':'Der letzte Dart ist zurückgenommen.'),f?'info':'fertig')}
+let hoerer=null,cwecker=0,crueck=null,cfrei=false,cversuche=0;
+const SPRACHE=window.SpeechRecognition||window.webkitSpeechRecognition;
+/* Kann der Browser Deutsch schon ohne Internet, bleibt das Gesprochene auf dem Geraet. Erst nachsehen, wenn Cally
+   gebraucht wird: Browser ohne Sprachdienst (headless) stuerzen bei dieser Frage ab */
+let clokal=null;const clokalPruefen=async laden=>{clokal=!!clokal;if(SPRACHE&&SPRACHE.available)try{const o={langs:['de-DE'],processLocally:true},s=await SPRACHE.available(o);clokal=s=='available';
+ if(laden&&!clokal&&s!='unavailable')SPRACHE.install(o).then(ok=>{clokal=!!ok},()=>{})}catch(e){}};
+function ohr(){const h=new SPRACHE();h.lang='de-DE';h.interimResults=true;h.maxAlternatives=5;if(clokal)h.processLocally=true;return h}
 function callyZustand(z,status){const f=$('cfenster');f.className=z;$('cstatus').textContent=status;$('csprechen').textContent=z=='hoert'?'Zuhören beenden':'Noch einmal sprechen'}
-function callySagt(satz,antwort,fertig){if($('cfenster').hidden)return;$('cgehoert').textContent=satz?`„${satz}“`:'';$('cantwort').textContent=antwort;callyZustand('spricht',fertig?'Erledigt':'Cally antwortet');
+/* art: fertig (etwas geaendert), info oder frage. Ohne Klick gerufen, hoert Cally nach einer Frage von selbst wieder zu */
+function callySagt(satz,antwort,art){if($('cfenster').hidden)return;$('cgehoert').textContent=satz?`„${satz}“`:'';$('cantwort').textContent=antwort;const fertig=art=='fertig';callyZustand('spricht',fertig?'Erledigt':'Cally antwortet');
  /* Hat alles geklappt, macht Cally die Sicht auf die Scheibe von selbst wieder frei */
- clearTimeout(cwecker);const ende=()=>{clearTimeout(cwecker);if($('cfenster').className!='spricht')return;callyZustand('ruhe',fertig?'Erledigt':'Bereit');if(fertig)cwecker=setTimeout(callyZu,4000)};
+ clearTimeout(cwecker);const ende=()=>{clearTimeout(cwecker);if($('cfenster').className!='spricht')return;
+  if(cfrei&&art=='frage'&&cversuche++<2)return callyHoeren(antwort);
+  callyZustand('ruhe',fertig?'Erledigt':'Bereit');if(fertig||cfrei)cwecker=setTimeout(callyZu,4000)};
  cwecker=setTimeout(ende,2000+antwort.length*90);
  if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(antwort);u.lang='de-DE';const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')=='de-DE');if(v)u.voice=v;u.onend=ende;speechSynthesis.speak(u)}}
 function callyTippen(grund){$('ctippen').hidden=false;$('csprechen').hidden=true;callyZustand('ruhe','Bereit');$('cantwort').textContent=grund;$('csatz').focus()}
-async function callyHoeren(){clearTimeout(cwecker);if(window.speechSynthesis)speechSynthesis.cancel();
- const SR=window.SpeechRecognition||window.webkitSpeechRecognition;$('cgehoert').textContent='';
- if(!SR||!isSecureContext)return callyTippen(SR?'Das Mikrofon geht nur über eine https-Adresse oder direkt am PC. Schreib mir, was ich tun soll.':'Dieser Browser kann keine Sprache erkennen. Schreib mir, was ich tun soll.');
- if(hoerer)hoerer.abort();const h=hoerer=new SR();h.lang='de-DE';h.interimResults=true;h.maxAlternatives=5;let gehoert=null,fehler='';
- $('cantwort').textContent='Was kann ich für dich tun?';callyZustand('hoert','Ich höre zu …');
+async function callyHoeren(frage){clearTimeout(cwecker);if(window.speechSynthesis)speechSynthesis.cancel();
+ $('cgehoert').textContent='';
+ if(!SPRACHE||!isSecureContext)return callyTippen(SPRACHE?'Das Mikrofon geht nur über eine https-Adresse oder direkt am PC. Schreib mir, was ich tun soll.':'Dieser Browser kann keine Sprache erkennen. Schreib mir, was ich tun soll.');
+ $('cantwort').textContent=frage||'Was kann ich für dich tun?';callyZustand('hoert','Ich höre zu …');
+ if(clokal==null&&SPRACHE.available){await clokalPruefen();if($('cfenster').hidden||hoerer)return}
+ if(hoerer)hoerer.abort();const h=hoerer=ohr();let gehoert=null,fehler='';
  h.onresult=e=>{if(h!=hoerer)return;const r=e.results[e.results.length-1];gehoert=[...r].map(a=>a.transcript.trim()).filter(Boolean);if(gehoert[0])$('cgehoert').textContent=`„${gehoert[0]}“`};
  h.onerror=e=>fehler=e.error;
  h.onend=()=>{if(h!=hoerer)return;hoerer=null;if(gehoert&&gehoert.length)return callyTun(gehoert);
-  if(fehler=='not-allowed'||fehler=='service-not-allowed'||fehler=='audio-capture')return callyTippen(fehler=='audio-capture'?'Ich finde kein Mikrofon. Schreib mir, was ich tun soll.':'Das Mikrofon ist gesperrt. Erlaube es in den Browser-Einstellungen oder schreib mir, was ich tun soll.');
+  if(MIKROFEHLER.includes(fehler))return callyTippen(fehler=='audio-capture'?'Ich finde kein Mikrofon. Schreib mir, was ich tun soll.':'Das Mikrofon ist gesperrt. Erlaube es in den Browser-Einstellungen oder schreib mir, was ich tun soll.');
+  if(cfrei)return callyZu();
   callyZustand('ruhe','Bereit');$('cantwort').textContent=fehler=='network'?'Die Spracherkennung ist gerade nicht erreichbar. Versuch es bitte noch einmal.':'Ich habe nichts gehört. Versuch es bitte noch einmal.'};
- /* Kann der Browser Deutsch schon ohne Internet, bleibt das Gesprochene auf dem Geraet */
- if(SR.available)try{h.processLocally=await SR.available({langs:['de-DE'],processLocally:true})=='available'}catch(e){}
- if(h==hoerer)try{h.start()}catch(e){h.onend()}}
-function callyZu(){clearTimeout(cwecker);const h=hoerer;hoerer=null;if(h)try{h.abort()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();
- const fokus=$('cfenster').contains(document.activeElement);$('cfenster').hidden=true;$('cally').hidden=false;if(fokus)$('cally').focus({preventScroll:true})}
-$('cally').onclick=()=>{$('cfenster').hidden=false;$('cally').hidden=true;$('ctippen').hidden=true;$('csprechen').hidden=false;$('czu').focus();callyHoeren()};
+ try{h.start()}catch(e){h.onend()}}
+function callyAuf(ohneKlick){cfrei=ohneKlick;cversuche=0;crueck=null;$('cfenster').hidden=false;$('cally').hidden=true;$('ctippen').hidden=true;$('csprechen').hidden=false;if(!ohneKlick)$('czu').focus()}
+function callyZu(){clearTimeout(cwecker);cruhe();const h=hoerer;hoerer=null;if(h)try{h.abort()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();
+ const fokus=$('cfenster').contains(document.activeElement);$('cfenster').hidden=true;$('cally').hidden=false;if(fokus)$('cally').focus({preventScroll:true});wwecker=setTimeout(callyWachen,300)}
+/* "Hey Cally": Ist das eingeschaltet, hoert ein zweiter Lauscher dauernd mit und macht nichts ausser auf den Namen zu achten.
+   Browser schreiben ihn verschieden (Kelly, Kali, Carly). Das gekoppelte Handy lauscht nie, sonst antworten zwei */
+const WACHWORT=/(?:^|[^a-zäöüß])(?:hey|hei|hai|he|hi|ey|hallo|okay|ok)[ ,.!-]*[ck][aäeoö]r?l+(?:y|ie?|ey?)s?(?![a-zäöüß])[ ,.!?-]*/i,MIKROFEHLER=['not-allowed','service-not-allowed','audio-capture'];
+let wache=null,wpause=0,wwecker=0;
+const cimmer=()=>{try{return !FERN&&!!SPRACHE&&isSecureContext&&localStorage.easydartsCally=='1'}catch(e){return false}};
+function cimmerSetzen(an){try{localStorage.easydartsCally=an?'1':''}catch(e){}$('cimmer').checked=an}
+function cruhe(){clearTimeout(wwecker);const h=wache;wache=null;$('cmarke').hidden=true;if(h)try{h.abort()}catch(e){}}
+function cton(){try{const k=new AudioContext(),o=k.createOscillator(),g=k.createGain();o.frequency.value=880;g.gain.setValueAtTime(.15,k.currentTime);g.gain.exponentialRampToValueAtTime(.001,k.currentTime+.18);o.connect(g).connect(k.destination);o.start();o.stop(k.currentTime+.2);o.onended=()=>k.close()}catch(e){}}
+function callyWachen(){clearTimeout(wwecker);if(wache||!cimmer()||!$('cfenster').hidden||document.hidden)return;
+ const h=wache=ohr();h.continuous=true;let ab=-1,satz=null,fehler='',uhr=0;
+ const fertig=()=>{clearTimeout(uhr);cruhe();if(satz)callyTun(satz);else callyZu()};
+ h.onstart=()=>{if(h==wache&&ab<0)$('cmarke').hidden=false};
+ h.onresult=e=>{if(h!=wache)return;wpause=0;
+  for(let i=ab<0?e.resultIndex:ab;i<e.results.length;i++){const r=e.results[i];let t=[...r].map(a=>a.transcript.trim());
+   if(ab<0||i==ab){const w=t.map(x=>WACHWORT.exec(x));
+    if(w.some(Boolean)){if(ab<0){ab=i;$('cmarke').hidden=true;callyAuf(true);$('cgehoert').textContent='';$('cantwort').textContent='Was kann ich für dich tun?';callyZustand('hoert','Ich höre zu …');cton()}
+     t=t.flatMap((x,k)=>w[k]?[x.slice(w[k].index+w[k][0].length)]:[])}
+    else if(ab<0)continue;else t=t.filter(x=>x.split(/\\s+/).length>2)}
+   clearTimeout(uhr);uhr=setTimeout(fertig,7000);t=t.filter(Boolean);if(!t.length)continue;
+   satz=t;$('cgehoert').textContent=`„${t[0]}“`;if(r.isFinal)return fertig()}};
+ h.onerror=e=>fehler=e.error;
+ h.onend=()=>{if(h!=wache)return;wache=null;clearTimeout(uhr);$('cmarke').hidden=true;
+  if(ab>=0)return satz?callyTun(satz):callyHoeren();
+  if(MIKROFEHLER.includes(fehler))return;                   // erst nach dem naechsten Klick auf Cally wieder versuchen
+  /* Browser beenden das Zuhoeren immer wieder von selbst. Bei Stoerungen in immer groesseren Abstaenden neu beginnen */
+  wpause=fehler&&fehler!='no-speech'&&fehler!='aborted'?Math.min(60000,Math.max(1000,wpause*2)):0;wwecker=setTimeout(callyWachen,wpause||250)};
+ try{h.start()}catch(e){h.onend()}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)callyWachen();else if($('cfenster').hidden)cruhe()});
+$('cimmerzeile').hidden=FERN||!SPRACHE||!isSecureContext;$('cimmer').checked=cimmer();
+$('cimmer').onchange=e=>{cimmerSetzen(e.target.checked);if(e.target.checked)clokalPruefen(true)};
+(async()=>{if(!cimmer())return;await clokalPruefen();try{if((await navigator.permissions.query({name:'microphone'})).state!='granted')return}catch(e){return}callyWachen()})();
+$('cally').onclick=()=>{cruhe();callyAuf(false);callyHoeren()};
 $('czu').onclick=callyZu;$('cfenster').onkeydown=e=>{if(e.key=='Escape')callyZu()};
-$('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():callyHoeren();
+$('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():wache?callyZu():callyHoeren();
 $('ctippen').onsubmit=e=>{e.preventDefault();const s=$('csatz').value.trim();$('csatz').value='';if(s)callyTun([s])};
 /* Checkout neben dem Namen; das naechste Feld leuchtet auf der Scheibe */
 let wege={},zielAlt='';
