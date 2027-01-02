@@ -2067,7 +2067,7 @@ LIVE = """<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 header{max-width:1320px;margin:auto;padding:14px 16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}h2{font-size:16px;margin:24px 0 8px}
 .pille{display:flex;align-items:center;gap:9px;min-height:32px;padding:4px 14px;border:1px solid #ffffff2b;border-radius:18px;background:#1a1d3dcc;color:#d3d8ee;font-size:14px;font-weight:600}.pille::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:#ff4560}.pille:empty{display:none}
-header{justify-content:space-between;min-height:58px}#zumenue{margin-left:auto}#kstat.an::before{background:#2fe39a}#wurfpille{color:#b9f1ff}#wurfpille::before{background:var(--cyan)}
+header{justify-content:space-between;min-height:58px}#zumenue{margin-left:auto}#kstat.an::before{background:#2fe39a}
 #tafel{grid-column:1/-1;overflow:clip;--sp:minmax(0,1fr) clamp(96px,14vw,190px) clamp(54px,8vw,110px) clamp(104px,17vw,230px)}
 .tk,.tz{display:grid;grid-template-columns:var(--sp);align-items:center}
 .tk,.tf{font-size:clamp(15px,1.9vw,24px);padding:10px 0}
@@ -2190,13 +2190,13 @@ input:checked+span{background:var(--platte);background-origin:border-box;border-
 .cwelle{display:none;fill:none;stroke:var(--cyan);stroke-width:5;stroke-linecap:round}.hoert .cwelle{display:block;animation:c-welle 1.2s ease-in-out infinite alternate}
 @keyframes c-welle{from{opacity:.25}}
 .spricht .cmund2{transform-box:fill-box;transform-origin:center;animation:c-reden .28s ease-in-out infinite alternate}@keyframes c-reden{from{transform:scaleY(.45)}}
-@media(max-width:1000px){#menue{max-width:none}#startkamera{max-width:none}#deko{width:min(560px,92vw);right:-22vw;top:auto;bottom:-60px;transform:none;opacity:.22}#wurfpille{display:none}}
+@media(max-width:1000px){#menue{max-width:none}#startkamera{max-width:none}#deko{width:min(560px,92vw);right:-22vw;top:auto;bottom:-60px;transform:none;opacity:.22}}
 @media(max-width:520px){.modus{grid-template-columns:46px minmax(0,1fr);padding:12px 14px}.modus>svg{width:46px;height:46px;padding:10px}.modus .stand{grid-column:2;justify-self:start;margin-top:-6px}}
 #match,#start{padding-bottom:150px}
 @media(max-width:700px){#darty{width:64px;height:94px;right:10px;bottom:10px}#cmarke{right:66px;bottom:14px}#cfenster{right:12px;bottom:12px}#match,#start,#cseite{padding-bottom:116px}.cregler{grid-template-columns:72px 58px minmax(0,1fr) 54px;gap:8px}}
 @media(prefers-reduced-motion:reduce){.c-auge,.cwelle,.cmund2,#cfenster,#cverlauf p,#cverlauf p::after{animation:none!important}#darty svg{transition:none}}
 </style></head><body>
-<header><h1>EasyDarts</h1><span id="kstat" class="pille" role="status"></span><span id="wurfpille" class="pille" aria-hidden="true"></span>
+<header><h1>EasyDarts</h1><span id="kstat" class="pille" role="status"></span>
 <a class="knopf" id="zumenue" href="#">Menü</a></header>
 <section id="empfang" hidden><h2>Einladung zum Darts</h2>
 <form id="beitritt"><p>Wirf an deiner eigenen Scheibe. Beide sehen denselben Spielstand.</p>
@@ -2365,7 +2365,6 @@ function kulisseZeichnen(t){const g=$('dekopfeile').children
    const q=klemmen(p),s=1/(.17+.83*q),a=(s-1)/(1/.17-1),raus=klemmen((t-d.weg)/.35),wackeln=nach>0?9*Math.exp(-9*nach)*Math.sin(55*nach):0;
    e.setAttribute('transform',`translate(${d.x+a*(130-d.x)} ${d.y+a*(330-d.y)-46*Math.sin(Math.PI*q)*(1-q)+raus*70}) rotate(${d.dreh+wackeln-a*16}) scale(${s})`);e.style.opacity=(1-raus)*klemmen(p*5)}
   if(nach>0&&nach<.5){k.setAttribute('cx',d.x);k.setAttribute('cy',d.y);k.setAttribute('r',4+nach*56);k.setAttribute('stroke-width',4*(1-2*nach));k.style.opacity=1-2*nach}});
- const n=NZ.filter(d=>t>=d.t+FLUG).length,f=n&&NEUN[n-1][0];$('wurfpille').textContent=kPause||!kAn||!n?'':t>=JUBEL?'9-Darter!':`Treffer: ${feldname(f)} (${f.slice(1)*(f[0]=='T'?3:2)})`;
  jubeln(t-JUBEL)}
 /* Jubel: Scheinwerfer, Konfetti und Publikum mit erhobenen Armen */
 function jubeln(t){const c=$('fest'),w=innerWidth,h=innerHeight,f=Math.min(2,devicePixelRatio||1);if(c.width!=Math.round(w*f)||c.height!=Math.round(h*f)){c.width=Math.round(w*f);c.height=Math.round(h*f)}
@@ -2382,7 +2381,7 @@ let kAn=false,kZeit=0,kLetzte=0,kRuft=0,kPause=RUHIG.matches,ton=null;
 if(FERN)kPause=true;     // schont den Akku, neben der Kamera hat das Handy genug zu tun
 try{if(localStorage.kulissePause)kPause=localStorage.kulissePause=='1'}catch(e){}
 function kulisse(an){kAn=an;$('fest').style.display=$('dekopfeile').style.display=an?'':'none';$('pause').textContent=kPause?'Animation abspielen':'Animation anhalten';$('ton').hidden=kPause;
- cancelAnimationFrame(kRuft);kLetzte=0;$('wurfpille').textContent='';if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
+ cancelAnimationFrame(kRuft);kLetzte=0;if(!an||kPause)stille();if(!an)return;if(kPause){kulisseZeichnen(JUBEL-.05);return}kRuft=requestAnimationFrame(kSchritt)}
 function kSchritt(jetzt){const d=kLetzte?Math.min(.1,(jetzt-kLetzte)/1000):0,vor=kZeit;kLetzte=jetzt;kZeit=(kZeit+d)%ENDE;if(vor<JUBEL&&kZeit>=JUBEL)jubelTon();kulisseZeichnen(kZeit);kRuft=requestAnimationFrame(kSchritt)}
 $('pause').onclick=()=>{kPause=!kPause;try{localStorage.kulissePause=kPause?1:0}catch(e){}kulisse(kAn)};
 /* Browser erlauben Ton erst nach einem Klick, und staendig wiederholt soll er nur auf Wunsch kommen */
