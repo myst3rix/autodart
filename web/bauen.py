@@ -104,7 +104,7 @@ def bauen(ziel):
     neueste = f"<script>const WEBVERSION='{version}';{(WEB / 'neueste.js').read_text('utf-8')}</script>"
     live = ersetzen(
         A.LIVE, skripte("anzeige"), ("</title>", passwort), ("</head>", f'<link rel="stylesheet" href="stil.css?v={version}">{neueste}</head>'),
-        ('<img src="qr.svg" ', '<img id="kqr" '), ("Mit dem Handy scannen (gleiches WLAN).", "Das Handy wird vorbereitet ..."),
+        ('<img src="qr.svg" ', '<img id="kqr" '), ("Mit dem Handy scannen, am besten im gleichen WLAN.", "Das Handy wird vorbereitet ..."),
         ("f.src='kamera'", f"f.src='kamera.html?v={version}'"),
         ("$('cam').src='bild.jpg?'+Date.now()", "EasyDarts.bild($('cam'),'bild.jpg')"),
         ("$('oqr').src='qr.svg?online&'+Date.now()", "EasyDarts.qr($('oqr'),o.link)"))
