@@ -2163,7 +2163,11 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 #cfenster.hoert #cstatus{font-weight:700}
 #cfenster h3{margin:18px 0 8px;font-size:15px;font-weight:400;color:var(--matt)}
 #cfenster ul{margin:0;padding:0;list-style:none}#ctippen{display:flex;gap:8px;margin-top:18px}#ctippen input{flex:1;min-width:0}
-#csprechen{width:100%;margin-top:18px;font-size:18px}#cimmerzeile{margin-top:8px}#ceinst{margin-top:14px}#ceinst summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--matt)}#ceinst summary::before{content:"›";margin-right:8px;font-size:20px;transition:transform .15s}#ceinst[open] summary::before{transform:rotate(90deg)}#ceinst .f{display:block;margin-bottom:6px;color:var(--matt)}#ceinst .reihe{flex-wrap:nowrap}#cstimme{flex:1;min-width:0}.cregler{display:flex;gap:12px;align-items:center}.cregler input{flex:1;min-width:0;padding:0;margin-left:auto;max-width:230px;accent-color:var(--cyan)}#cimmerzeile input{flex:none}#cimmerzeile span{background:none;color:inherit}#cimmerzeile small{display:block;color:var(--matt);font-size:14px;line-height:1.35}
+#csprechen{width:100%;margin-top:18px;font-size:18px}body.ceinstellt>#match,body.ceinstellt>#empfang{display:none}#ceinst{display:block;width:100%;margin:10px 0 0;background:none;border:0}
+#cseite{max-width:1080px;margin:14px auto 0;padding-bottom:150px}#cseite .tk{display:flex;gap:18px;align-items:center;padding:8px 14px;text-align:left}#cseite .tk button{padding:8px 14px;font-size:16px}#cseite h2{margin:0;font-size:clamp(22px,3vw,34px);font-weight:600;padding:0}#cseite h2:focus{outline:0}
+#cseite legend{font-size:18px;color:var(--text,inherit)}#cseite .haken{align-items:flex-start;padding:6px 0}#cseite .haken input{flex:none;margin-top:2px}#cseite .haken span{background:none;color:inherit}#cseite small{display:block;color:var(--matt);font-size:15px;line-height:1.4}
+#cstimmteil{margin-top:10px}#cstimmteil.aus{opacity:.45}#cstimmteil .reihe{flex-wrap:nowrap;margin-bottom:8px}#cstimme{flex:1;min-width:0}.cregler{display:grid;grid-template-columns:90px 64px minmax(0,1fr) 64px;gap:10px;align-items:center;min-height:48px}.cregler span{color:var(--matt);font-size:15px}.cregler span:first-of-type{text-align:right}.cregler input{width:100%;padding:0;min-height:0;accent-color:var(--cyan)}
+#cohne,.cnur{margin:0;color:var(--matt)}#cseite dl{margin:0}#cseite dt{color:var(--matt);font-size:15px}#cseite dd{margin:0 0 12px}
 #cmarke{position:fixed;z-index:7;right:84px;bottom:22px;padding:4px 12px;min-height:34px;border-radius:17px;background:#171926e6;font-size:14px;white-space:nowrap}#cmarke.an{pointer-events:none}#cmarke::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--matt)}#cmarke.an::before{background:var(--cyan)}
 .hoert .cmund1,.cmund2{display:none}.spricht .cmund1{display:none}.spricht .cmund2{display:block}
 .hoert .cmund1{display:block}
@@ -2171,7 +2175,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 @keyframes c-welle{from{opacity:.25}}
 .spricht .cmund2{transform-box:fill-box;transform-origin:center;animation:c-reden .28s ease-in-out infinite alternate}@keyframes c-reden{from{transform:scaleY(.45)}}
 #match,#start{padding-bottom:150px}
-@media(max-width:700px){#darty{width:64px;height:94px;right:10px;bottom:10px}#cmarke{right:66px;bottom:14px}#cfenster{right:12px;bottom:12px}#match,#start{padding-bottom:116px}}
+@media(max-width:700px){#darty{width:64px;height:94px;right:10px;bottom:10px}#cmarke{right:66px;bottom:14px}#cfenster{right:12px;bottom:12px}#match,#start,#cseite{padding-bottom:116px}.cregler{grid-template-columns:72px 58px minmax(0,1fr) 54px;gap:8px}}
 @media(prefers-reduced-motion:reduce){.c-auge,.cwelle,.cmund2,#cfenster,#cverlauf p,#cverlauf p::after{animation:none!important}#darty svg{transition:none}}
 </style></head><body>
 <header><h1>EasyDarts</h1><span id="kstat" role="status"></span>
@@ -2188,7 +2192,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <a class="modus" href="#offline"><span><b>Offline Modus</b><small>Alle werfen auf diese Scheibe</small></span><span>1 bis 8 Spieler</span></a>
 <a class="modus" href="#training"><span><b>Trainingsgames</b><small>Allein üben und den eigenen Rekord schlagen</small></span><span>3 Spiele</span></a>
 <a class="modus" href="#ranked"><span><b>Ranked Mode</b><small>501 Doppel aus, jedes Match zählt für die Rangliste</small></span><span id="rstand"></span></a></nav>
-<div id="startkamera"></div><button class="leise" id="pause"></button><button class="leise" id="ton" aria-pressed="false">Jubel mit Ton</button></div>
+<div id="startkamera"></div><button class="leise" id="pause"></button><button class="leise" id="ton" aria-pressed="false">Jubel mit Ton</button><button class="leise" id="ceinstmenue">Darty einstellen</button></div>
 <div id="einrichten" hidden><div class="tk"><a class="knopf" href="#">Zurück</a><h2 id="etitel" tabindex="-1"></h2></div>
 <div class="brett"><form id="form"><fieldset id="fspiele" class="spiele"><legend>Trainingsspiel</legend><div></div></fieldset>
 <fieldset><legend id="nlegende">Spieler</legend><div id="namen"></div><button type="button" id="plus">Spieler hinzufügen</button>
@@ -2220,6 +2224,15 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <img id="cam" alt="Livebild der Kamera" hidden>
 <div id="kknoepfe" class="knoepfe" hidden><button id="keinst">Kamera einstellen</button><button id="kaus">Kamera ausschalten</button></div></div></div>
 </section></main>
+<main id="cseite" hidden><div class="tk"><button id="ceinstzu">Zurück</button><h2 id="ceinsttitel" tabindex="-1">Darty einstellen</h2></div>
+<div class="brett"><div><fieldset><legend>Stimme</legend>
+<label class="haken"><input type="checkbox" id="claut"><span>Laut antworten<small>Ausgeschaltet antwortet Darty nur als Text.</small></span></label>
+<div id="cstimmteil"><div class="reihe"><select id="cstimme" aria-label="Stimme"></select><button id="cprobe">Anhören</button></div>
+<label class="cregler">Tempo<span>langsam</span><input type="range" id="ctempo" min="0.6" max="1.6" step="0.1"><span>schnell</span></label>
+<label class="cregler">Tonhöhe<span>tief</span><input type="range" id="choehe" min="0.6" max="1.6" step="0.1"><span>hoch</span></label></div></fieldset>
+<fieldset><legend>Zuhören</legend><label class="haken" id="cimmerzeile"><input type="checkbox" id="cimmer"><span>Ohne Klick auf „Hey Darty“ hören<small>Das Mikrofon bleibt dann an, solange EasyDarts zu sehen ist. Je nach Browser geht das Gehörte an dessen Anbieter.</small></span></label>
+<p id="cohne" hidden></p></fieldset><p class="cnur">Alles hier gilt nur für dieses Gerät.</p></div>
+<aside><h3>Das kannst du sagen</h3><dl><dt>Spiel starten</dt><dd>„Starte 501 mit Anna und Ben“</dd><dt>Wurf korrigieren</dt><dd>„Dart 2 war Triple 20“</dd><dt>Spielstand</dt><dd>„Wie steht es?“</dd><dt>Kamera</dt><dd>„Kamera einrichten“</dd><dt>Stimme</dt><dd>„Sprich langsamer“</dd><dt>Beispiele zeigen</dt><dd>„Hilfe“</dd></dl></aside></div></main>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <linearGradient id="cmetall"><stop offset="0" stop-color="#b4bdd4"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#eef1f9"/><stop offset="1" stop-color="#97a1bd"/></linearGradient>
 <linearGradient id="cspitze"><stop offset="0" stop-color="#8f99b5"/><stop offset=".45" stop-color="#f3f5fb"/><stop offset="1" stop-color="#6d7692"/></linearGradient>
@@ -2245,10 +2258,7 @@ input:checked+span{background:var(--platte);color:var(--tinte);border-color:#fff
 <div class="cinhalt"><div id="cverlauf" role="log" aria-label="Gespräch mit Darty"></div>
 <div id="cbeispiele"><h3>Sag zum Beispiel</h3><ul><li>„Dart 2 war Triple 20“</li><li>„20 statt 5“</li><li>„Nächster Spieler“</li><li>„Wie viel Rest habe ich?“</li></ul></div>
 <form id="ctippen" hidden><input id="csatz" aria-label="Was soll Darty tun?" autocomplete="off"><button class="haupt">Senden</button></form><button class="haupt" id="csprechen"></button>
-<details id="ceinst"><summary>Stimme und Einstellungen</summary>
-<label class="f" for="cstimme">Stimme</label><div class="reihe"><select id="cstimme"></select><button id="cprobe">Anhören</button></div>
-<label class="cregler">Tempo<input type="range" id="ctempo" min="0.6" max="1.6" step="0.1"></label><label class="cregler">Tonhöhe<input type="range" id="choehe" min="0.6" max="1.6" step="0.1"></label>
-<label class="haken" id="cimmerzeile"><input type="checkbox" id="cimmer"><span>Ohne Klick auf „Hey Darty“ hören<small>Das Mikrofon bleibt dann an, solange EasyDarts zu sehen ist. Je nach Browser geht das Gehörte an dessen Anbieter.</small></span></label></details></div></section>
+<button class="leise" id="ceinst">Einstellungen</button></div></section>
 <script>
 const $=i=>document.getElementById(i),Z=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const GAST=false;
@@ -2292,10 +2302,10 @@ function namenZeigen(werte,neu){const max=plaetzeFrei(),min=ansicht=='ranked'?ma
 const namen=()=>[...$('namen').querySelectorAll('input')].map(e=>e.value.trim());
 $('plus').onclick=()=>namenZeigen([...namen(),''],true);
 $('mitfreund').onchange=()=>namenZeigen(namen());
-async function ansichtZeigen(){const neu=GAST?'spiel':location.hash.slice(1);ansicht=neu=='spiel'||TITEL[neu]?neu:'';
- const m=ansicht=='spiel';if(!GAST){$('match').hidden=!m;$('start').hidden=m;$('zumenue').hidden=!m}
+async function ansichtZeigen(){const neu=GAST?'spiel':location.hash.slice(1);ansicht=neu=='spiel'||neu=='assistent'||TITEL[neu]?neu:'';if(!GAST)cSeite(ansicht=='assistent');
+ const m=ansicht=='spiel';if(!GAST){$('match').hidden=!m;$('start').hidden=m||ansicht=='assistent';$('zumenue').hidden=!m}
  $('menue').hidden=ansicht!='';$('einrichten').hidden=!TITEL[ansicht];$(m?'matchkamera':'startkamera').append($('kamerabox'));scrollTo(0,0);if(!GAST)kulisse(ansicht=='');
- if(m||GAST)return;
+ if(m||GAST||ansicht=='assistent')return;
  try{M=await(await fetch('api/menue')).json()}catch(e){return}
  const erster=M.rangliste[0];$('rstand').textContent=erster?`Platz 1: ${erster.name}, ${erster.punkte}`:'Noch kein Match';
  if(TITEL[ansicht]&&S)formular()}
@@ -2447,7 +2457,7 @@ function schritt(){let weiter=false;for(const l of Object.values(laeufe)){l.e.te
 function wurfFeld(i,name){const g=geworfen[i];if(!g||g.name!=name)geworfen[i]={name,t:performance.now()};
  const e=el('span',name||'–'),alt=performance.now()-geworfen[i].t;if(name&&alt<600){e.className='neu';e.style.animationDelay=-alt+'ms'}return e}
 /* Darty, der Sprachassistent: hoert einen Satz, versteht ihn hier auf der Seite und fuehrt ihn aus */
-$('cfenster').querySelector('.cfigur').append($('darty').querySelector('svg').cloneNode(true));
+for(const f of document.querySelectorAll('.cfigur'))f.append($('darty').querySelector('svg').cloneNode(true));
 const CZAHL={null:0,eins:1,zwei:2,zwo:2,drei:3,vier:4,'fünf':5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,'zwölf':12,dreizehn:13,vierzehn:14,'fünfzehn':15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19,zwanzig:20,'fünfundzwanzig':25,'fünfzig':50};
 const feldname=n=>n=='0'?'daneben':n=='25'?'Single Bull':n.replace('T','Triple ').replace('D','Doppel ');
 /* darts: Namen der Darts aus der letzten Aufnahme. Ergebnis: {art, i, feld} oder {frage} */
@@ -2486,7 +2496,7 @@ function nachfrage(v,vor){if(!v)return v;if(vor.feld){if(v.frage&&v.i!=null)retu
 async function dartyTun(saetze){const l=S&&S.letzte,darts=l?l.darts.map(d=>d.name):[],vor=crueck||{};let b=null;crueck=null;
  dartyZustand('denkt','Moment ...');
  if(vor.ja)for(const s of saetze){const t=cnorm(s);if(/ (nein|nee|nö|nicht|abbrechen|stopp|lieber) /.test(t))return dartySagt(s,'Gut, dann lasse ich es.','weiter');if(/ (ja|jawohl|jo|jep|okay|ok|klar|genau|gerne|mach|sicher) /.test(t)){const[a,art]=await vor.ja();return dartySagt(s,a,art)}}
- if(vor.feld==null&&vor.i==null)for(const s of saetze){const c=befehl(s,GAST?'spiel':ansicht,cOffen());if(!c)continue;if(c.namen)c.gegen=/(^|\\s)gegen\\s/i.test(s)&&!/(^|\\s)(mit|und)\\s/i.test(s);
+ if(vor.feld==null&&vor.i==null)for(const s of saetze){const c=befehl(s,$('cseite').hidden?ansicht:'assistent',cOffen());if(!c)continue;if(c.namen)c.gegen=/(^|\\s)gegen\\s/i.test(s)&&!/(^|\\s)(mit|und)\\s/i.test(s);
   let a,art;try{[a,art]=await cTun(c,s)}catch(e){console.error(e);a='Das hat leider nicht geklappt.';art='info'}return dartySagt(s,a,art)}
  for(const s of saetze){const v=nachfrage(verstehen(s,darts),vor);if(v&&(!b||b.frage&&v.art))b={...v,satz:s};if(b&&b.art)break}
  const satz=b?b.satz:saetze[0];if(!b)return dartySagt(satz,'Das habe ich nicht verstanden. Sag „Hilfe“, dann zeige ich dir Beispiele.','frage');
@@ -2525,7 +2535,9 @@ function befehl(satz,wo,kamera){const t=cnorm(satz),hat=r=>r.test(t);let m;
  if(hat(/ hilfe | was kannst du | welche befehle | was kann ich sagen /))return{tu:'hilfe'};
  if(hat(/ (sei|bitte) still | stimme (aus|ausschalten|stumm)| stumm | nicht (mehr )?laut /))return{tu:'stimme',wie:'stumm'};
  if(hat(/ stimme (an|ein|anschalten|einschalten) | (sprich|rede) wieder | wieder laut /))return{tu:'stimme',wie:'laut'};
- if(hat(/ andere stimme | nächste stimme | stimme (wechseln|ändern|anpassen) | wechs\\S* (die |deine )?stimme /))return{tu:'stimme',wie:'andere'};
+ if(wo=='assistent'&&hat(/ zurück | fertig /)&&!hat(/ menü | dart /))return{tu:'einstellungen',an:false};
+ if(hat(/ einstellungen? | (stimme|darty) (einstellen|anpassen|ändern) /)&&!hat(/ (kamera|webcam) /))return{tu:'einstellungen',an:true};
+ if(hat(/ andere stimme | nächste stimme | stimme wechseln | wechs\\S* (die |deine )?stimme /))return{tu:'stimme',wie:'andere'};
  if(hat(/ (sprich|rede|sprechen|stimme) /)&&(m=/ (schneller|langsamer|höher|tiefer) /.exec(t)))return{tu:'stimme',wie:m[1]};
  if(hat(/ (hör|höre|zuhören) .*(nicht mehr|auf|aus|ausschalten) /)&&!hat(/ kamera /))return{tu:'ohr',an:false};
  if(hat(/ (hör|höre) (immer|wieder|ständig) /))return{tu:'ohr',an:true};
@@ -2572,7 +2584,8 @@ async function cTun(b,satz){const nurGastgeber=['Das kann nur dein Gastgeber ein
  switch(b.tu){
  case'schluss':return['Bis gleich!','schluss'];
  case'hilfe':cBeispiele();$('cbeispiele').hidden=false;return['Unten stehen Beispiele. Ich kann Würfe korrigieren, Spiele starten, das Menü bedienen, die Kamera einrichten und dir den Spielstand sagen.','weiter'];
- case'ohr':cimmerSetzen(b.an);return[b.an?'Ich höre ab jetzt auf „Hey Darty“.':'Ich höre nicht mehr von selbst zu. Zum Einschalten findest du den Haken unter „Stimme und Einstellungen“.','info'];
+ case'ohr':cimmerSetzen(b.an);return[b.an?'Ich höre ab jetzt auf „Hey Darty“.':'Ich höre nicht mehr von selbst zu. Zum Einschalten findest du den Haken in meinen Einstellungen.','info'];
+ case'einstellungen':if(b.an)cEinstAuf();else cEinstZu();if(!GAST)await cWarte(50);await ansichtLauf;cBeispiele();return[b.an?'Hier sind meine Einstellungen.':'Alles klar.','weiter'];
  case'stimme':return cStimmeBefehl(b.wie);
  case'leer':await api('leer',{});return['Ich lese die leere Scheibe neu ein.','fertig'];
  case'animation':if(kPause==b.an)$('pause').click();return[b.an?'Die Animation läuft.':'Die Animation ist angehalten.','weiter'];
@@ -2626,18 +2639,23 @@ async function cInfo(was){if(was=='rangliste'||was=='rekord'){if(GAST)return['Da
  if(was=='average')return[s.map(x=>x.average==null?`${x.name} hat noch keinen Average`:`${x.name} hat einen Average von ${komma(x.average)}`).join(', ')+'.','info'];
  return[s.map(x=>`${x.name} hat ${x.rest} Rest${S.ziel_legs||x.legs?` und ${x.legs} ${x.legs==1?'Leg':'Legs'}`:''}`).join(', ')+'.','info']}
 /* Beispiele passend zu dem, was gerade zu sehen ist */
-function cBeispiele(){const l=cOffen()?['Kamera starten','Raster passt','Abbrechen']:ansicht=='spiel'||GAST?['Dart 2 war Triple 20','20 statt 5','Nächster Spieler','Wie steht es?',...(GAST?[]:['Zurück zum Menü'])]
+function cBeispiele(){$('ceinst').hidden=cOffen()||!$('cseite').hidden;const l=cOffen()?['Kamera starten','Raster passt','Abbrechen']:!$('cseite').hidden?['Andere Stimme','Sprich langsamer','Sprich tiefer','Zurück']:ansicht=='spiel'||GAST?['Dart 2 war Triple 20','20 statt 5','Nächster Spieler','Wie steht es?',...(GAST?[]:['Zurück zum Menü'])]
   :TITEL[ansicht]?{training:['Starte Highscore','Rund um die Uhr mit Anna'],ranked:['Anna gegen Ben','3 Legs','Spiel starten'],online:['301 ohne Doppel','3 Legs','Spiel starten'],offline:['501 mit Anna und Ben','Ben hinzufügen','Ohne Doppel, 3 Legs','Spiel starten']}[ansicht]
   :['Starte 501 mit Anna und Ben','Rund um die Uhr starten','Online Modus','Kamera einrichten','Zeig die Rangliste'];
  $('cbeispiele').querySelector('ul').replaceChildren(...l.map(x=>el('li',`„${x}“`)))}
+/* Dartys Einstellungen sind eine eigene Seite. Gaeste brauchen ihre Adresse fuer die Verbindung, dort wechselt nur die Anzeige */
+let cvorher='';function cSeite(an){const auf=an&&$('cseite').hidden;$('cseite').hidden=!an;if(GAST)document.body.classList.toggle('ceinstellt',an);if(auf){cstZeigen();scrollTo(0,0);$('ceinsttitel').focus({preventScroll:true})}}
+function cEinstAuf(){if(GAST)return cSeite(true);if(ansicht!='assistent'){cvorher=ansicht;location.hash='assistent'}}
+function cEinstZu(){if(GAST)cSeite(false);else location.hash=cvorher}
+$('ceinst').onclick=()=>{dartyZu();cEinstAuf()};$('ceinstmenue').onclick=cEinstAuf;$('ceinstzu').onclick=cEinstZu;
 /* Stimme: Auswahl, Tempo und Hoehe je Geraet. Natuerlich klingende Stimmen zuerst */
 let cst={name:'',tempo:1,hoehe:1,stumm:false};try{cst={...cst,...JSON.parse(localStorage.easydartsStimme||'{}')}}catch(e){}
 const cgut=v=>/natural|neural|premium|enhanced/i.test(v.name)?2:/google|online|siri/i.test(v.name)?1:0;
 const cStimmen=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^de/i.test(v.lang)).sort((a,b)=>cgut(b)-cgut(a)):[];
 const cStimme=()=>{const l=cStimmen();return l.find(v=>v.name==cst.name)||l[0]};
 const cstName=v=>v.name.replace(/^Microsoft /,'').replace(/ - (German|Deutsch).*$/,'').replace(/ Online \\(Natural\\)/,' (natürlich)').replace(/Multilingual/,'');
-function cstZeigen(){const l=cStimmen(),v=cStimme();$('cstimme').replaceChildren(...l.map(x=>new Option(cstName(x),x.name,false,x==v)),new Option('Stumm, nur Text','-',false,cst.stumm));if(!l.length&&!cst.stumm)$('cstimme').prepend(new Option('Keine deutsche Stimme gefunden','',true,true));
- $('ctempo').value=cst.tempo;$('choehe').value=cst.hoehe;$('cprobe').disabled=cst.stumm||!l.length}
+function cstZeigen(){const l=cStimmen(),v=cStimme();$('cstimme').replaceChildren(...l.map(x=>new Option(cstName(x),x.name,false,x==v)));if(!l.length)$('cstimme').prepend(new Option('Keine deutsche Stimme gefunden','',true,true));
+ $('ctempo').value=cst.tempo;$('choehe').value=cst.hoehe;$('claut').checked=!cst.stumm;$('cstimmteil').className=cst.stumm?'aus':'';$('cstimme').disabled=$('cprobe').disabled=cst.stumm||!l.length;$('ctempo').disabled=$('choehe').disabled=cst.stumm}
 function cstMerken(neu){Object.assign(cst,neu);try{localStorage.easydartsStimme=JSON.stringify(cst)}catch(e){}cstZeigen()}
 /* Liefert false, wenn nichts zu hoeren sein wird */
 function cSprich(text,ende){if(!window.speechSynthesis)return false;speechSynthesis.cancel();const v=cStimme();if(cst.stumm)return false;
@@ -2646,7 +2664,7 @@ function cStimmeBefehl(wie){const l=cStimmen(),grenze=x=>Math.min(1.6,Math.max(.
  if(wie=='stumm'){cstMerken({stumm:true});return['Ich antworte nur noch als Text.','weiter']}if(wie=='laut'){cstMerken({stumm:false});return['Da bin ich wieder.','weiter']}
  if(wie=='andere'){if(l.length<2)return['Auf diesem Gerät gibt es nur eine deutsche Stimme.','weiter'];const v=l[(l.indexOf(cStimme())+1)%l.length];cstMerken({name:v.name,stumm:false});return['So klinge ich jetzt. Gefällt dir das?','weiter']}
  cstMerken(wie=='schneller'||wie=='langsamer'?{tempo:grenze(cst.tempo+(wie=='schneller'?.2:-.2))}:{hoehe:grenze(cst.hoehe+(wie=='höher'?.2:-.2))});return['Ist es so besser?','weiter']}
-$('cstimme').onchange=e=>{cstMerken(e.target.value=='-'?{stumm:true}:{name:e.target.value,stumm:false});cProbe()};
+$('cstimme').onchange=e=>{cstMerken({name:e.target.value});cProbe()};$('claut').onchange=e=>{cstMerken({stumm:!e.target.checked});if(e.target.checked)cProbe();else if(window.speechSynthesis)speechSynthesis.cancel()};
 $('ctempo').onchange=e=>{cstMerken({tempo:+e.target.value});cProbe()};$('choehe').onchange=e=>{cstMerken({hoehe:+e.target.value});cProbe()};
 /* Solange Darty zuhoert, keine Probe: er wuerde sich selbst verstehen */
 function cProbe(){if($('cfenster').className!='hoert')cSprich('Hallo, ich bin Darty. So klinge ich.')}$('cprobe').onclick=cProbe;
@@ -2722,8 +2740,8 @@ function dartyWachen(){clearTimeout(wwecker);if(wache||!cimmer()||!$('cfenster')
   wpause=fehler&&fehler!='no-speech'&&fehler!='aborted'?Math.min(60000,Math.max(1000,wpause*2)):0;wwecker=setTimeout(dartyWachen,wpause||250)};
  try{h.start()}catch(e){h.onend()}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)dartyWachen();else if($('cfenster').hidden)cruhe()});
-$('cimmerzeile').hidden=FERN||!SPRACHE||!isSecureContext;$('cimmer').checked=cimmer();
-$('cimmer').onchange=e=>{cimmerSetzen(e.target.checked);if(e.target.checked)clokalPruefen(true)};
+$('cimmerzeile').hidden=FERN||!SPRACHE||!isSecureContext;$('cohne').hidden=!$('cimmerzeile').hidden;$('cohne').textContent=FERN?'Dieses Handy ist die Kamera. „Hey Darty“ schaltest du am PC ein, damit nicht zwei Geräte antworten.':SPRACHE?'„Hey Darty“ geht nur über eine sichere Adresse, zum Beispiel direkt am PC.':'Dieser Browser kann keine Sprache erkennen. Du kannst Darty schreiben. Mit Chrome oder Edge geht es auch gesprochen.';$('cimmer').checked=cimmer();
+$('cimmer').onchange=e=>{cimmerSetzen(e.target.checked);if(e.target.checked){clokalPruefen(true);cMarke(false);dartyWachen()}else cruhe()};
 cMarke(false);
 (async()=>{if(!cimmer())return;await clokalPruefen();try{if((await navigator.permissions.query({name:'microphone'})).state!='granted')return}catch(e){return}dartyWachen()})();
 /* Angeklickt oeffnet sich nur das Fenster. Zugehoert wird erst nach "Gespraech starten" */

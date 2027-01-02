@@ -61,7 +61,8 @@ BEFEHLE = [
     ("Spiel starten", "offline", "spiel modus=offline los=True"), ("Spiel starten", "", "was"),
     ("Revanche", "spiel", "leg"), ("Kamera einrichten", "", "kamera wie=an"), ("Schalte die Kamera aus", "", "kamera wie=aus"),
     ("Raster passt", "kamera", "kknopf was=passt"), ("Wie steht es?", "spiel", "info was=stand"),
-    ("Triple 20 eintragen", "spiel", "wurf"), ("Andere Stimme", "", "stimme wie=andere"), ("Danke", "", "schluss"),
+    ("Triple 20 eintragen", "spiel", "wurf"), ("Andere Stimme", "", "stimme wie=andere"), ("Stimme einstellen", "", "einstellungen an=True"),
+    ("Zurück", "assistent", "einstellungen an=False"), ("Kamera einstellen", "", "kamera wie=an"), ("Danke", "", "schluss"),
     ("Verbindung beenden", "online", "trennen"), ("Dart 2 war Triple 20", "spiel", None), ("20 statt 5", "spiel", None),
     ("Das war Triple 20", "spiel", None), ("Dart 2 war Doppel 16", "offline", None), ("Nächster Spieler", "spiel", None),
     ("Letzten Dart zurücknehmen", "spiel", None), ("Wie viel Rest habe ich", "spiel", None), ("Wie wird das Wetter", "", None)]
@@ -105,6 +106,25 @@ def steuern(s, sagen, stand):
     assert s.evaluate("JSON.parse(localStorage.easydartsStimme).tempo") == .8
     sagen("Sei still")
     assert s.evaluate("JSON.parse(localStorage.easydartsStimme).stumm")
+    sagen("Einstellungen")                                              # eigene Seite, von Hand und per Sprache
+    assert ansicht() == "assistent" and s.locator("#cseite").is_visible() and not s.locator("#claut").is_checked()
+    s.click("#czu")
+    s.check("#claut")
+    assert s.evaluate("JSON.parse(localStorage.easydartsStimme).stumm") is False
+    s.uncheck("#claut")
+    s.click("#ceinstzu")
+    s.wait_for_function("ansicht=='ranked'")
+    s.click("#darty")
+    s.click("#ceinst")
+    s.wait_for_selector("#cseite")
+    assert not s.locator("#cfenster").is_visible()
+    s.check("#cimmer")                                                 # der Haken wirkt sofort, ohne das Fenster zu öffnen
+    s.wait_for_function("$('cmarke').className=='an'")
+    s.uncheck("#cimmer")
+    assert s.evaluate("wache===null&&$('cmarke').className==''")
+    s.evaluate("localStorage.removeItem('easydartsCally');gestartet=0;lauscher=null")   # wie frisch fuer hey_darty
+    sagen("Zurück")
+    assert ansicht() == "ranked"
     sagen("Kamera einrichten")
     s.wait_for_selector("#hier iframe")
     sagen("Abbrechen")

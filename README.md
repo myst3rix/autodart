@@ -62,9 +62,9 @@ Unten rechts sitzt Darty, ein Dartpfeil mit lächelndem Gesicht. Anklicken, „G
   steuert den Rest der App. Bevor ein laufendes Spiel oder eine Online-Verbindung endet, fragt Darty nach.
 - „Hilfe“ zeigt Beispiele, „Danke“ schließt das Fenster.
 
-Stimme, Tempo und Tonhöhe stellst du in seinem Fenster unter „Stimme und Einstellungen“ ein, auch „Stumm, nur Text“.
+Stimme, Tempo und Tonhöhe und ob er laut antwortet, stellst du auf seiner eigenen Seite ein: „Einstellungen“ in seinem Fenster oder „Darty einstellen“ auf der Startseite.
 
-Auf „Hey Darty“ reagiert er auch ohne Klick, wenn du das einmal einschaltest (Knopf neben Darty oder Haken unter „Stimme und Einstellungen“): „Hey Darty, Dart 2 war
+Auf „Hey Darty“ reagiert er auch ohne Klick, wenn du das einmal einschaltest (Knopf neben Darty oder Haken in seinen Einstellungen): „Hey Darty, Dart 2 war
 Triple 20“, oder nach „Hey Darty“ den Ton abwarten und dann sprechen. Das gilt je Gerät. Das Mikrofon bleibt dann an, solange
 EasyDarts zu sehen ist, in einem verdeckten Tab pausiert es. Das gekoppelte Handy hört nie dauernd zu, damit nicht zwei antworten.
 

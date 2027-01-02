@@ -36,13 +36,13 @@ Korrigieren geht auch noch, wenn die Darts schon gezogen sind, bis der nächste 
 
 Läuft noch ein Spiel, fragt Darty nach, bevor er ein neues startet. Auch das Ende einer Online-Verbindung musst du mit „Ja“ bestätigen. Den Einladungslink kopierst du weiter von Hand, das erlaubt der Browser nur nach einem Klick. Eingeladene Gäste bedienen per Sprache nur das Spiel und ihre Kamera.
 
-## Stimme
+## Einstellungen
 
-Unter „Stimme und Einstellungen“ in Dartys Fenster wählst du Stimme, Tempo und Tonhöhe oder „Stumm, nur Text“. Das gilt je Gerät. Es geht auch per Sprache: „Andere Stimme“, „Sprich langsamer“, „Sprich tiefer“, „Sei still“. Welche Stimmen es gibt, hängt von Gerät und Browser ab. Microsoft Edge bringt meist mehrere natürlich klingende mit.
+Darty hat eine eigene Einstellungsseite. Du öffnest sie über „Einstellungen“ in seinem Fenster, über „Darty einstellen“ unten auf der Startseite oder mit dem Satz „Einstellungen“. Dort wählst du Stimme, Tempo und Tonhöhe, ob er laut antwortet und ob er auf „Hey Darty“ hört. Das gilt je Gerät. Es geht auch per Sprache: „Andere Stimme“, „Sprich langsamer“, „Sprich tiefer“, „Sei still“. Welche Stimmen es gibt, hängt von Gerät und Browser ab. Microsoft Edge bringt meist mehrere natürlich klingende mit.
 
 ## Ohne Klick
 
-Darty reagiert auch auf „Hey Darty“, wenn du das einmal einschaltest: über den Knopf „‚Hey Darty‘ einschalten“ neben ihm oder den Haken unter „Stimme und Einstellungen“. Beim Weckruf öffnet sich das Fenster unten rechts.
+Darty reagiert auch auf „Hey Darty“, wenn du das einmal einschaltest: über den Knopf „‚Hey Darty‘ einschalten“ neben ihm oder den Haken in seinen Einstellungen. Beim Weckruf öffnet sich das Fenster unten rechts.
 
 Sag alles in einem Satz („Hey Darty, Dart 2 war Triple 20“) oder warte nach „Hey Darty“ kurz auf den Ton. Die Einstellung gilt je Gerät. Ein als Kamera gekoppeltes Handy hört nie dauernd zu, damit nicht zwei Geräte antworten.
 
