@@ -2085,7 +2085,8 @@ header{justify-content:space-between;min-height:58px}#zumenue{margin-left:auto}#
 .tf{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:10px 14px 10px 26px;border-radius:0 0 22px 22px;background:#1a1d3d}
 .marke{font-family:var(--titel);font-weight:700;white-space:nowrap}.marke i{display:inline-block;color:var(--tinte);background:var(--bunt);border-radius:.24em;padding:0 .3em .06em;margin-left:.14em;transform:skewX(-7deg)}
 #tafel.viele .tn{min-height:62px;padding-block:5px}#tafel.viele .tz{font-size:clamp(20px,2.4vw,32px)}#tafel.viele .tr{font-size:clamp(32px,4vw,54px)}
-@media(max-width:700px){#tafel{--sp:minmax(0,1fr) 78px 50px 92px}.tn,.tk>:first-child,.tf{padding-left:18px}}
+.tr.wort{font-size:clamp(26px,4.8vw,66px)}
+@media(max-width:700px){.tr.wort{font-size:26px}#tafel{--sp:minmax(0,1fr) 78px 50px 92px}.tn,.tk>:first-child,.tf{padding-left:18px}}
 @keyframes wurf{0%{transform:scale(2.4);opacity:0;color:var(--cyan)}45%{transform:scale(.9);opacity:1;color:var(--cyan)}65%{transform:scale(1.08)}100%{transform:none}}
 #aufnahme .neu{display:block;animation:wurf .35s ease-out both}
 @media(prefers-reduced-motion:reduce){#aufnahme .neu,.tw,#zielfeld{animation:none!important}#tafel{transition:none!important}}
@@ -2790,7 +2791,7 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
   if(s.leg_nr>1&&!t)a.append(el('small',`Leg ${komma(p.average_leg)}`));
   /* Waehrend der Aufnahme bleibt der alte Rest stehen. Erst wenn sie endet, wird heruntergezaehlt */
   const steht=!t&&o&&!o.zu&&o.spieler==i&&s.sieger==null?o.punkte:0,z=el('span'),g=el('div',null,'tr');g.append(z);if(steht)g.append(el('small',`danach ${p.rest}`));
-  if(typeof p.rest=='string')z.textContent=p.rest;else zahl('rest'+i,p.rest+steht,z,(neu,alt)=>!t&&neu>alt,1200);
+  if(typeof p.rest=='string'){z.textContent=p.rest;g.classList.toggle('wort',p.rest.length>3)}else zahl('rest'+i,p.rest+steht,z,(neu,alt)=>!t&&neu>alt,1200);
   e.append(n,a,el('div',t?t.rekord??'–':p.legs),g,wegZeigen(i,p,t));return e}));
  const feld=(s.finish||[])[0],ganz=t&&t.art=='uhr';if(zielAlt!=feld+ganz){zielAlt=feld+ganz;$('zielfeld').innerHTML=zielfeld(feld,ganz)}
  const summe=el('div');
