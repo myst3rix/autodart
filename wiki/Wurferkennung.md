@@ -8,6 +8,7 @@
 ## Einen falsch erkannten Dart korrigieren
 
 - **Mit Klick oder Fingertipp:** den Dart in der Anzeige antippen, dann das richtige Feld auf der angezeigten Scheibe.
+- **Im Highscore** gibt es keine Scheibe: Nach dem Antippen erscheinen alle Felder als Single, Double und Triple. Wurde ein Dart gar nicht erkannt, tippst du das nächste freie Feld „–“ an und trägst ihn so nach.
 - **Mit der Stimme:** zum Beispiel „Dart 2 war Triple 20“, siehe [Sprachassistent](Sprachassistent).
 - **„Letzten Dart zurücknehmen“** entfernt den letzten Wurf.
 

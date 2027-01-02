@@ -2096,6 +2096,17 @@ header{justify-content:space-between;min-height:58px}#zumenue{margin-left:auto}#
 #aufnahme button.wahl{border-color:var(--pink);border-width:3px}
 .knoepfe{display:flex;gap:10px;flex-wrap:wrap}
 #board{width:100%;display:block;cursor:crosshair;touch-action:manipulation}
+/* Highscore: Rakete statt Scheibe, korrigiert wird ueber die Auswahl der Felder */
+#rakete{display:block;width:100%;height:clamp(360px,62vh,540px);border-radius:22px;border:1px solid #ffffff24;background:#141a4a}
+#felder{margin-top:20px;padding:16px;background:#14173af2;border:1px solid #ffffff24;border-radius:22px;max-width:804px}
+.fkopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}#felder h2{margin:0;font-size:20px}
+#fmatrix{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px 22px}
+.fblock{display:grid;grid-template-columns:54px repeat(5,minmax(0,1fr));gap:5px;align-items:center}.fblock span{font-size:14px;color:var(--matt)}
+#felder .fblock button,#frest button{padding:0 2px;border-radius:12px;font:600 17px var(--titel)}
+#felder .D{background:#0c5a4b;border-color:#1f9f83}#felder .T{background:#7c1549;border-color:#d93a80}
+#felder button:hover{border-color:#fff}#felder button[aria-pressed=true]{background:var(--hell);color:var(--tinte);border-color:#fff}
+@media(hover:hover) and (pointer:fine){#felder .fblock button,#frest button{min-height:38px}#fmatrix{gap:12px 22px}}
+#frest{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:14px}#ftipp{color:var(--matt);margin:16px 4px 0}
 #cam{width:100%;border-radius:20px;display:block;background:#000}
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--linie)}
 th{color:var(--matt);font-weight:400}td.r,th.r{text-align:right}
@@ -2234,7 +2245,10 @@ input:checked+span{background:var(--platte);background-origin:border-box;border-
 <div class="knoepfe"><button class="haupt" id="weiter">Nächster Spieler</button>
 <button id="leg" class="haupt" hidden>Nächstes Leg</button>
 <button id="null">Fehlwurf</button><button id="zurueck">Letzten Dart zurücknehmen</button><a class="knopf" id="fertigmenue" href="#" hidden>Zum Menü</a></div>
+<p id="ftipp" hidden>Dart falsch oder nicht erkannt? Tippe oben auf sein Feld.</p>
+<div id="felder" role="group" aria-labelledby="ftitel" hidden><div class="fkopf"><h2 id="ftitel"></h2><button id="fzu">Schließen</button></div><div id="fmatrix"></div><div id="frest"></div></div>
 </section><section>
+<canvas id="rakete" role="img" hidden></canvas>
 <svg id="board" viewBox="-205 -205 410 410" role="img" aria-label="Dartscheibe, antippen um einen Wurf einzutragen"></svg>
 <div id="matchkamera"><div id="kamerabox"><h2><svg class="strich" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3Z"/><circle cx="12" cy="13" r="3.5"/></svg>Kamera</h2>
 <div id="koppeln"><img src="qr.svg" alt="QR-Code für die Kameraseite"><div><p id="scan">Mit dem Handy scannen, am besten im gleichen WLAN.</p>
@@ -2298,9 +2312,10 @@ const[x,y]=pol(i*18,186);b+=`<text x="${x}" y="${y}" fill="#f5f6ff" font-family=
 b+='<circle r="15.9" fill="#10b981" stroke="#4a4f78" stroke-width=".7"/><circle r="6.35" fill="#ff2e88" stroke="#4a4f78" stroke-width=".7"/>';
 $('deko').innerHTML=`<g class="brettbild">${b}</g><g id="dekopfeile"></g>`;$('board').innerHTML=b+'<g id="zielfeld"></g><g id="treffer"></g>';
 const darf=()=>!GAST||S&&!S.wartet&&S.orte[S.dran]==1;
-$('board').onclick=e=>{if(!darf())return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());
- if(wahl!=null){api('aktion',{typ:'korrektur',i:wahl,x:p.x,y:p.y});wahl=null}else api('aktion',{typ:'wurf',x:p.x,y:p.y})};
-$('null').onclick=()=>{api('aktion',wahl!=null?{typ:'korrektur',i:wahl,x:0,y:200}:{typ:'wurf',x:0,y:200});wahl=null};
+/* Der gewaehlte Dart wird ersetzt. Ist keiner gewaehlt oder fehlt er noch (Highscore), kommt ein Wurf dazu */
+function eintragen(x,y){const da=wahl!=null&&S.offen&&S.offen.darts[wahl];api('aktion',da?{typ:'korrektur',i:wahl,x,y}:{typ:'wurf',x,y});wahl=null}
+$('board').onclick=e=>{if(!darf())return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('board').getScreenCTM().inverse());eintragen(p.x,p.y)};
+$('null').onclick=()=>eintragen(0,200);
 for(const t of['weiter','zurueck','leg'])$(t).onclick=()=>{wahl=null;api('aktion',{typ:t})};
 const verbunden=()=>!GAST&&S.online.status=='an'&&S.online.freund;
 /* Startseite: Die Adresse (#online, #spiel ...) sagt, was zu sehen ist. So geht auch die Zurueck-Taste */
@@ -2769,6 +2784,110 @@ $('darty').onclick=()=>{cruhe();dartyAuf(false);if(!SPRACHE||!isSecureContext)re
 $('czu').onclick=dartyZu;$('cfenster').onkeydown=e=>{if(e.key=='Escape')dartyZu()};
 $('csprechen').onclick=()=>$('cfenster').className=='hoert'&&hoerer?hoerer.stop():wache?dartyZu():(cversuche=0,dartyHoeren());
 $('ctippen').onsubmit=e=>{e.preventDefault();const s=$('csatz').value.trim();$('csatz').value='';if(s)dartyTun([s])};
+/* Highscore: Auswahl aller Felder als Single, Double und Triple */
+function feldKnopf(n,text,art){const k=el('button',text,art);k.dataset.feld=n;k.setAttribute('aria-label',feldname(n));
+ k.onclick=()=>{if(!darf())return;const i=wahl;eintragen(...feldmitte(n));zeigen();dartKnopf(i)};return k}
+const dartKnopf=i=>{const k=$('aufnahme').children[i];if(k&&!k.disabled)k.focus({preventScroll:true})};
+$('fmatrix').append(...[1,6,11,16].map(ab=>{const e=el('div',null,'fblock');
+ for(const[art,wort]of[['','Single'],['D','Double'],['T','Triple']])e.append(el('span',wort),...[0,1,2,3,4].map(k=>feldKnopf(art+(ab+k),art+(ab+k),art)));return e}));
+$('frest').append(feldKnopf('25','Single Bull','D'),feldKnopf('Bull','Bull','T'),feldKnopf('0','Daneben',''));
+const felderZu=()=>{const i=wahl;wahl=null;zeigen();dartKnopf(i)};
+$('fzu').onclick=felderZu;$('felder').onkeydown=e=>{if(e.key=='Escape')felderZu()};
+let wahlBei='';
+function felderZeigen(d,an){$('ftipp').hidden=!an||wahl!=null||!darf();$('felder').hidden=!an||wahl==null;if($('felder').hidden)return;
+ $('ftitel').textContent=d[wahl]?`Dart ${wahl+1} korrigieren`:`Dart ${wahl+1} eintragen`;
+ for(const k of $('felder').querySelectorAll('[data-feld]'))k.setAttribute('aria-pressed',!!d[wahl]&&d[wahl].name==k.dataset.feld)}
+/* Highscore: Die Punktzahl ist eine Rakete. Gezeichnet wird in einem Feld von 540 Einheiten Hoehe, RPKT Einheiten je Punkt.
+   Die Spitze beruehrt die Markierung genau bei der vollen Hundert */
+const RH=540,RPKT=2.1,RBODEN=RH-58,RLANG=96;
+let rh=0,rkam=0,rflug=null,rwurf=null,rmarke=null,rziel=null,rspiel=0,rzahl=0,ruhr=0,rletzte=0,rruft=0;
+function rakete(s,d){const t=s.training,an=!!t&&t.art=='punkte';$('board').toggleAttribute('hidden',an);$('rakete').hidden=!an;if(!an){rziel=null;return}
+ const ziel=s.spieler[0].rest,zahl=(parseInt(t.wert)-1)*3+d.length,jetzt=performance.now(),vorher=rspiel==s.spiel?rzahl:0;
+ const neu=rziel!=null&&s.spiel>=rspiel&&d.length>0&&zahl>vorher;rspiel=s.spiel;rzahl=zahl;
+ $('rakete').setAttribute('aria-label',`Rakete auf ${ziel} Punkten`);
+ if(rziel==null||RUHIG.matches){rh=rkam=ziel;rflug=rwurf=rmarke=null}
+ else{if(ziel!=rziel)rflug={h:rh,kam:rkam,ziel,t:jetzt};if(neu)rwurf={punkte:d[d.length-1].punkte,t:jetzt}}
+ rziel=ziel;raketeLos()}
+function raketeLos(){if(!rruft)rruft=requestAnimationFrame(raketeSchritt)}
+function raketeSchritt(jetzt){rruft=0;const c=$('rakete');if(!c.clientWidth||rziel==null)return;
+ const fliegt=!!(rflug||rwurf||rmarke),lebt=!HANDY&&!RUHIG.matches;
+ if(!fliegt&&lebt&&jetzt-rletzte<32){raketeLos();return}        // steht sie, reichen 30 Bilder je Sekunde
+ const vor=rh;ruhr+=Math.min(.1,Math.max(0,(jetzt-rletzte)/1000));rletzte=jetzt;
+ if(rflug){const f=rflug,t=(jetzt-f.t)/1000,auf=f.ziel>f.h;
+  rh=f.h+(f.ziel-f.h)*(auf?stufig(t,.12,.95):stufig(t,0,1.1));rkam=f.kam+(f.ziel-f.kam)*(auf?stufig(t,.3,1.6):stufig(t,0,1.1));
+  if(auf&&Math.floor(rh/100)>Math.floor(vor/100))rmarke={m:Math.floor(rh/100)*100,t:jetzt};
+  if(t>1.6){rflug=null;rh=rkam=f.ziel}}
+ if(rwurf&&jetzt-rwurf.t>1700)rwurf=null;if(rmarke&&jetzt-rmarke.t>1000)rmarke=null;
+ raketeZeichnen(c,jetzt,(rh-vor)*RPKT);
+ if(fliegt||lebt)raketeLos()}                                   // am Handy steht das Bild zwischen den Wuerfen still
+new ResizeObserver(raketeLos).observe($('rakete'));if(document.fonts)document.fonts.ready.then(raketeLos);
+const RHIMMEL=[[0,'#20246b','#d6447f'],[220,'#1b2a78','#7a3f9c'],[480,'#101b56','#33458f'],[800,'#080c2b','#1c1a55'],[1300,'#05061a','#3a1145']];
+const mischen=(a,b,q)=>'rgb('+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-q)+parseInt(b.slice(i,i+2),16)*q))+')';
+/* Zeichnungen um (0,0), fliegen nach rechts */
+const RBILD={
+ wolke(k){k.fillStyle='#ffffff38';k.beginPath();k.arc(-22,4,13,0,7);k.arc(-4,-5,19,0,7);k.arc(19,2,15,0,7);k.roundRect(-35,2,69,15,7);k.fill()},
+ flugzeug(k,t){k.fillStyle='#8e9cc9';k.beginPath();k.moveTo(-2,-3);k.lineTo(-13,-17);k.lineTo(-6,-17);k.lineTo(13,-3);k.fill();
+  k.fillStyle='#eef1fb';k.beginPath();k.moveTo(-34,-15);k.lineTo(-27,-15);k.lineTo(-17,-5);k.lineTo(26,-5);k.quadraticCurveTo(39,-3,39,2);k.quadraticCurveTo(36,6,26,6);k.lineTo(-20,6);k.quadraticCurveTo(-31,4,-34,-15);k.fill();
+  k.fillStyle='#ff2e88';k.beginPath();k.moveTo(-34,-15);k.lineTo(-27,-15);k.lineTo(-17,-5);k.lineTo(-31,-5);k.fill();
+  k.fillStyle='#1673dc';for(let i=0;i<7;i++)k.fillRect(-12+i*6,-2,3,3);k.beginPath();k.roundRect(29,-3,6,4,2);k.fill();
+  k.fillStyle='#b7c2e6';k.beginPath();k.moveTo(7,2);k.lineTo(-15,18);k.lineTo(-7,18);k.lineTo(18,2);k.fill();
+  if(t%1.2<.15){k.fillStyle='#ff4560';k.beginPath();k.arc(-11,18,3,0,7);k.fill()}},
+ satellit(k,t){k.rotate(-.35+.1*Math.sin(t*.6));k.fillStyle='#2b7bff';k.fillRect(-36,-8,23,16);k.fillRect(13,-8,23,16);k.strokeStyle='#9fd0ff';k.lineWidth=1;
+  for(const x of[-36,-28.3,-20.6,13,20.7,28.4])k.strokeRect(x,-8,7.7,16);k.fillStyle='#dfe4f8';k.fillRect(-13,-1.5,26,3);k.beginPath();k.roundRect(-8,-11,16,22,3);k.fill();
+  k.fillStyle='#f9d423';k.fillRect(-8,-3,16,5);k.strokeStyle='#dfe4f8';k.lineWidth=2;k.beginPath();k.arc(0,-20,8,.3,2.84);k.moveTo(0,-11);k.lineTo(0,-18);k.stroke()},
+ ufo(k,t){const g=k.createLinearGradient(0,8,0,46);g.addColorStop(0,'#86f7b070');g.addColorStop(1,'#86f7b000');k.fillStyle=g;k.beginPath();k.moveTo(-9,8);k.lineTo(-25,46);k.lineTo(25,46);k.lineTo(9,8);k.fill();
+  k.fillStyle='#8fe9ffb0';k.beginPath();k.arc(0,-3,14,Math.PI,0);k.fill();k.fillStyle='#2fe39a';k.beginPath();k.arc(0,-7,5,0,7);k.fill();
+  k.fillStyle='#8a5cf6';k.beginPath();k.ellipse(0,2,33,9,0,0,7);k.fill();k.fillStyle='#c9b4ff';k.beginPath();k.ellipse(0,-1,27,4.5,0,0,7);k.fill();
+  for(let i=0;i<5;i++){k.fillStyle=Math.floor(t*4)%5==i?'#fff':'#f9d423';k.beginPath();k.arc(-22+i*11,5-Math.abs(i-2),2.3,0,7);k.fill()}},
+ raumschiff(k,t){k.fillStyle='#3fd9ff';k.globalAlpha=.75;k.beginPath();k.moveTo(-26,-6);k.lineTo(-44-5*Math.sin(t*20),0);k.lineTo(-26,6);k.fill();k.globalAlpha=1;
+  k.fillStyle='#ff7a45';k.beginPath();k.moveTo(-6,-5);k.lineTo(-29,-20);k.lineTo(-24,0);k.lineTo(-29,20);k.lineTo(-6,5);k.fill();
+  k.fillStyle='#e6e9f7';k.beginPath();k.moveTo(40,0);k.quadraticCurveTo(20,-13,-26,-8);k.lineTo(-26,8);k.quadraticCurveTo(20,13,40,0);k.fill();
+  k.fillStyle='#173a7d';k.beginPath();k.ellipse(14,-1,9,4.5,0,0,7);k.fill();k.fillStyle='#ff2e88';k.fillRect(-18,-8,5,16)}};
+function planet(k,x,y,r,farbe,was){const g=k.createRadialGradient(x-r*.4,y-r*.4,r*.1,x,y,r);g.addColorStop(0,farbe[0]);g.addColorStop(1,farbe[1]);
+ const ring=(a,b)=>{k.strokeStyle='#ffd9a0c0';k.lineWidth=r*.16;k.beginPath();k.ellipse(x,y,r*1.75,r*.45,-.3,a,b);k.stroke()};if(was=='ring')ring(Math.PI,2*Math.PI);
+ k.fillStyle=g;k.beginPath();k.arc(x,y,r,0,7);k.fill();if(was=='ring')ring(0,Math.PI);
+ else{k.fillStyle='#0000001f';for(const[a,b,c]of[[-.3,-.2,.2],[.35,.15,.26],[-.15,.5,.14],[.3,-.5,.12]]){k.beginPath();k.arc(x+a*r,y+b*r,c*r,0,7);k.fill()}}}
+function skyline(k,w,y,reihe,farbe,fenster){k.fillStyle=farbe;const n=Math.ceil(w/38)+1;
+ if(!reihe){const x=w*.8;k.fillRect(x-3,y-205,6,RH);k.beginPath();k.arc(x,y-168,13,0,7);k.fill();k.fillRect(x-1,y-238,2,40)}
+ for(let i=0;i<n;i++){const z=i+reihe*50,b=30+zufall(z)*22,h=(reihe?34:78)+zufall(z+200)*(reihe?64:92),x=i*38-14+zufall(z+400)*10;
+  k.fillStyle=farbe;k.fillRect(x,y-h,b,h+RH);if(zufall(z+500)>.72){k.beginPath();k.moveTo(x,y-h);k.lineTo(x+b/2,y-h-16);k.lineTo(x+b,y-h);k.fill()}else if(zufall(z+500)<.2)k.fillRect(x+b/2-1,y-h-15,2,15);
+  k.fillStyle=fenster;for(let fy=8,q=0;fy<h-6;fy+=11)for(let fx=6;fx<b-7;fx+=9,q++)if(zufall(z*31+q)>.5)k.fillRect(x+fx,y-h+fy,4,5)}}
+function raketeZeichnen(c,jetzt,tempo){const f=c.clientHeight/RH,w=c.clientWidth/f,px=f*Math.min(HANDY?1.5:2,devicePixelRatio||1),b=Math.round(w*px),h=Math.round(RH*px);
+ if(c.width!=b||c.height!=h){c.width=b;c.height=h}const k=c.getContext('2d'),t=ruhr;k.setTransform(px,0,0,px,0,0);k.globalAlpha=1;
+ const kam=Math.max(0,rkam*RPKT-130),oben=Math.min(rh*RPKT-kam,RBODEN-RLANG-24),y=p=>RBODEN+kam-p*RPKT;
+ /* Himmel */
+ let i=0;while(i<RHIMMEL.length-2&&rkam>RHIMMEL[i+1][0])i++;const[h0,o0,u0]=RHIMMEL[i],[h1,o1,u1]=RHIMMEL[i+1],q=klemmen((rkam-h0)/(h1-h0)),g=k.createLinearGradient(0,0,0,RH);
+ g.addColorStop(0,mischen(o0,o1,q));g.addColorStop(1,mischen(u0,u1,q));k.fillStyle=g;k.fillRect(0,0,w,RH);
+ k.fillStyle='#fff';for(let i=0;i<90;i++){k.globalAlpha=(.15+.85*klemmen(rkam/600))*(.35+.65*zufall(i+50))*(zufall(i+70)>.7?.7+.3*Math.sin(t*2+i):1);const r=.6+zufall(i+20)*1.1;
+  k.fillRect(zufall(i)*w,(zufall(i+10)*RH+kam*(.06+.06*zufall(i+30)))%RH,r*1.6,r*1.6)}k.globalAlpha=1;
+ for(const[p,x,r,farbe,was]of[[700,.8,44,['#fbfaf0','#a9adc4']],[1030,.22,34,['#ffd39a','#c0637a'],'ring'],[1380,.8,38,['#ff9a6b','#a8324a']],[1700,.24,46,['#7fe9ff','#3b53c9']]]){const py=RBODEN-140+(kam-p*RPKT)*.7;if(py>-90&&py<RH+90)planet(k,x*w,py,r,farbe,was)}
+ if(kam*.55<420)skyline(k,w,RBODEN+kam*.55,0,'#3b2a6e','#ffc46e70');if(kam*.8<300)skyline(k,w,RBODEN+kam*.8,1,'#171a42','#ffd884c0');
+ if(y(0)<RH+10){k.fillStyle='#0d1030';k.fillRect(0,y(0),w,RH);k.fillStyle='#3d4370';k.fillRect(0,y(0),w,2);k.beginPath();k.roundRect(w/2-44,y(0)-5,88,9,3);k.fill();
+  k.fillStyle='#f9d423';for(let x=-36;x<40;x+=18)k.fillRect(w/2+x,y(0)+10,9,3)}
+ /* Was unterwegs vorbeikommt: erst Wolken und Flugzeuge, dann Satelliten und Raumschiffe */
+ for(let i=0;i<46;i++){const p=105+i*40+zufall(i+700)*16,py=y(p)-60;if(py<-60||py>RH+60)continue;
+  const art=p<480?(i%2?'flugzeug':'wolke'):p<640?(i%2?'satellit':p<540?'wolke':'satellit'):['raumschiff','satellit','ufo'][i%3],rechts=zufall(i+800)>.5?1:-1,v=art=='wolke'?6:art=='satellit'?10:22+zufall(i+900)*20,weg=w+130;
+  const x=((zufall(i+1000)*weg+rechts*v*t)%weg+weg)%weg-65;k.save();k.translate(x,py+(art=='ufo'?5*Math.sin(t*2+i):0));if(art!='satellit')k.scale(rechts,1);RBILD[art](k,t+i);k.restore()}
+ /* Markierung alle 100 Punkte */
+ k.font='700 17px "Space Grotesk",sans-serif';k.textBaseline='middle';
+ for(let m=100;y(m)-RLANG>-20;m+=100){const my=y(m)-RLANG;if(my>RH+20)continue;const da=rh>=m,blitz=rmarke&&rmarke.m==m?1-(jetzt-rmarke.t)/1000:0;
+  k.strokeStyle=da?'#3fd9ff':'#ffffff73';k.lineWidth=2+5*Math.max(0,blitz);k.setLineDash(da?[]:[9,8]);k.beginPath();k.moveTo(68,my);k.lineTo(w,my);k.stroke();k.setLineDash([]);
+  k.fillStyle=da?'#3fd9ff':'#0c1030d9';k.beginPath();k.roundRect(10,my-14,58,28,14);k.fill();k.fillStyle=da?'#0c1030':'#f5f6ff';k.textAlign='center';k.fillText(m,39,my+1)}
+ /* Rakete */
+ const schub=rflug&&rflug.ziel>rflug.h?1-stufig((jetzt-rflug.t)/1000,.7,1.5):0,wt=rwurf?(jetzt-rwurf.t)/1000:9,ruckeln=schub?Math.sin(jetzt*.09)*1.6*schub:wt<.6&&rwurf.punkte==0?Math.sin(wt*38)*6*(1-wt/.6):0;
+ const schwebt=rh*RPKT>1?1:0,rx=w/2+ruckeln,ry=RBODEN-oben-4+(schwebt&&!rflug?2.5*Math.sin(t*1.8):0);
+ if(schub&&rflug.h*RPKT<1){const a=(jetzt-rflug.t)/1000;for(let i=0;i<16;i++){const s=i%2?1:-1;k.globalAlpha=.5*klemmen(1-a/1.3);k.fillStyle='#e6e9f7';k.beginPath();k.arc(w/2+s*(8+a*90*(.3+zufall(i+30))),y(0)-4-a*26*zufall(i+60),6+a*20*zufall(i+90),0,7);k.fill()}k.globalAlpha=1}
+ k.save();k.translate(rx,ry);
+ if(schub||schwebt){const l=Math.min(rh*RPKT+8,(16+62*schub)*(1+.12*Math.sin(t*31)+.08*Math.sin(t*47))),z=k.createLinearGradient(0,-8,0,l);z.addColorStop(0,'#fff6b8');z.addColorStop(.35,'#f9d423');z.addColorStop(.7,'#ff7a45');z.addColorStop(1,'#ff2e8800');
+  k.fillStyle=z;k.beginPath();k.moveTo(-12,-8);k.quadraticCurveTo(-15,l*.45,0,l);k.quadraticCurveTo(15,l*.45,12,-8);k.fill()}
+ k.fillStyle='#8a2fb0';k.beginPath();k.moveTo(-24,-42);k.quadraticCurveTo(-43,-24,-39,0);k.lineTo(-19,-12);k.moveTo(24,-42);k.quadraticCurveTo(43,-24,39,0);k.lineTo(19,-12);k.fill();
+ k.fillStyle='#5b647d';k.fillRect(-13,-12,26,8);
+ const m=k.createLinearGradient(-28,0,28,0);m.addColorStop(0,'#b4bdd4');m.addColorStop(.3,'#fff');m.addColorStop(.7,'#eef1f9');m.addColorStop(1,'#97a1bd');
+ const rumpf=()=>{k.beginPath();k.moveTo(0,4-RLANG);k.bezierCurveTo(21,-78,29,-58,28,-38);k.quadraticCurveTo(27,-20,18,-10);k.lineTo(-18,-10);k.quadraticCurveTo(-27,-20,-28,-38);k.bezierCurveTo(-29,-58,-21,-78,0,4-RLANG)};
+ k.fillStyle=m;rumpf();k.fill();k.save();rumpf();k.clip();k.fillStyle='#ff2e88';k.fillRect(-30,-RLANG,60,31);k.fillStyle='#d63ad0';k.fillRect(-30,-19,60,5);k.restore();
+ k.fillStyle='#0c1030';k.textAlign='center';const wert=String(Math.round(rh));k.font=`700 ${[0,28,27,24,19][wert.length]||16}px "Space Grotesk",sans-serif`;k.fillText(wert,0,-40);k.restore();
+ if(wt<1.7){const a=klemmen(wt/.12)*(1-stufig(wt,1.1,1.7)),s=1+.5*(1-stufig(wt,0,.25));k.globalAlpha=a;k.textAlign='left';k.font=`700 ${34*s}px "Space Grotesk",sans-serif`;k.lineWidth=6;k.lineJoin='round';k.strokeStyle='#0c1030';k.fillStyle=rwurf.punkte?'#f9d423':'#f5f6ff';
+  const text=rwurf.punkte?'+'+rwurf.punkte:'Daneben',ty=Math.max(24,ry-52-14*wt);if(!rwurf.punkte)k.font='700 22px "Space Grotesk",sans-serif';k.strokeText(text,w/2+48,ty);k.fillText(text,w/2+48,ty);k.globalAlpha=1}}
 /* Checkout neben dem Namen; das naechste Feld leuchtet auf der Scheibe */
 let wege={},zielAlt='';
 function zielfeld(n,ganz){if(!n)return'';if(n=='Bull')return `<circle r="${ganz?15.9:6.35}"/>`;if(n=='25')return'<circle r="15.9"/>';
@@ -2778,7 +2897,10 @@ function wegZeigen(i,p,t){const w=(p.finish||[]).join(' ');if(!wege[i]||wege[i].
  const e=el('div',null,t?'tw':'tw x01'),alt=performance.now()-wege[i].t;e.append(...p.finish.map(n=>el('span',n)));
  if(alt<600){e.classList.add('neu');e.style.animationDelay=-alt+'ms'}return e}
 function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen();
- const s=S,o=s.offen,d=o?o.darts:[];if(wahl!=null&&wahl>=d.length)wahl=null;
+ const s=S,o=s.offen,d=o?o.darts:[];
+ /* Im Highscore laesst sich auch der naechste, nicht erkannte Dart antippen. Mit der Aufnahme endet die Auswahl */
+ const punkte=!!s.training&&s.training.art=='punkte',bei=[s.spiel,s.leg_nr,s.training&&s.training.wert]+'',offen=punkte&&!s.ende&&d.length<3?d.length:-1;
+ if(wahl!=null&&(wahl>=d.length&&wahl!=offen||bei!=wahlBei))wahl=null;wahlBei=bei;
  const p=JSON.stringify([s.spiel,s.leg_nr,s.spieler.map(x=>x.name)]);if(p!=partie){partie=p;laeufe={};wege={};geworfen=d.map(x=>({name:x.name,t:-1e4}))}
  const t=s.training;
  $('runde').textContent=t?t.titel:`${s.ranked?'Ranked, ':''}Leg ${s.leg_nr}${s.ziel_legs?` – First to ${s.ziel_legs}`:''} – ${s.start}${s.doppel_aus?', Doppel aus':''}`;
@@ -2795,11 +2917,12 @@ function zeigen(){kameraZeigen();if(GAST){if(!empfang())return}else onlineZeigen
   e.append(n,a,el('div',t?t.rekord??'–':p.legs),g,wegZeigen(i,p,t));return e}));
  const feld=(s.finish||[])[0],ganz=t&&t.art=='uhr';if(zielAlt!=feld+ganz){zielAlt=feld+ganz;$('zielfeld').innerHTML=zielfeld(feld,ganz)}
  const summe=el('div');
- $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]||!darf();
-  k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:`Dart ${i+1} offen`);
-  k.onclick=()=>{wahl=wahl==i?null:i;zeigen()};return k}),summe);
+ $('aufnahme').replaceChildren(...[0,1,2].map(i=>{const k=el('button',null,wahl==i?'wahl':'');k.append(wurfFeld(i,d[i]?d[i].name:''));k.disabled=!d[i]&&i!=offen||!darf();
+  k.setAttribute('aria-label',d[i]?`Dart ${i+1}: ${d[i].name}, korrigieren`:i==offen?`Dart ${i+1} eintragen`:`Dart ${i+1} offen`);
+  k.onclick=()=>{wahl=wahl==i?null:i;zeigen();if(punkte&&wahl!=null)($('felder').querySelector('[aria-pressed=true]')||$('fzu')).focus({preventScroll:true});else dartKnopf(i)};return k}),summe);
+ felderZeigen(d,punkte);rakete(s,d);
  if(o&&o.bust){summe.textContent='Bust';delete laeufe.summe}else zahl('summe',o?o.punkte:0,summe,neu=>!neu,500);
- $('hinweis').textContent=wahl!=null?`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
+ $('hinweis').textContent=wahl!=null?punkte?`Dart ${wahl+1}: richtiges Feld antippen`:`Dart ${wahl+1} korrigieren: richtiges Feld auf der Scheibe antippen.`
   :t&&s.ende?`Geschafft: ${t.ergebnis} ${t.art=='uhr'?'Darts':'Punkte'}${t.neuer_rekord?'. Neuer Rekord!':''}`
   :s.sieger!=null?`${s.spieler[s.sieger].name} gewinnt das ${s.ende?'Match':'Leg'}!`
   :o&&o.bust?'Überworfen. Darts ziehen.':o&&o.fertig?'Aufnahme fertig. Darts ziehen.'
